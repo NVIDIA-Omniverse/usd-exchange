@@ -14,7 +14,7 @@ from pxr import Gf, Plug, Sdf, Sdr, Tf, Usd, UsdGeom, UsdMtlx, UsdShade, UsdUtil
 # USD 25.08 made the MaterialX standard library relocatable. Older runtimes locate it only via this variable, so no MaterialX node
 # resolves through `Sdr` and every shader authored below fails `ShaderSdrCompliance`. Point it at the libraries we install with the
 # usdMtlx plugin, at import time, as the registry caches these paths the first time it is used.
-if Usd.GetVersion()[:2] < (25, 8) and "PXR_MTLX_STDLIB_SEARCH_PATHS" not in os.environ:
+if Usd.GetVersion() < (0, 25, 8) and "PXR_MTLX_STDLIB_SEARCH_PATHS" not in os.environ:
     os.environ["PXR_MTLX_STDLIB_SEARCH_PATHS"] = os.path.join(Plug.Registry().GetPluginWithName("usdMtlx").resourcePath, "libraries")
 
 
