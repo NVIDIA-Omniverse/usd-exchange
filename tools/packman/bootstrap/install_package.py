@@ -141,7 +141,7 @@ def generate_sha256_for_file(file_path: Union[str, os.PathLike]) -> str:
 
 
 def install_common_module(package_path, install_path):
-    COMMON_SHA256 = "be14504cef37be569fea949fe7c778963841b63fdf459d9b25d8a99a0570caf3"
+    COMMON_SHA256 = "52758116d5e3fa9994df063f81888b32ea1a873e36c0aa37c66b78cd30dbd496"
     package_sha256 = generate_sha256_for_file(package_path)
     if package_sha256 != COMMON_SHA256:
         raise RuntimeError(
