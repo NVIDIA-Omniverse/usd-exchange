@@ -1,5 +1,11 @@
 # 3.1.0dev
 
+## Dependencies
+
+### Runtime Deps
+
+- Python 3.13.16, 3.12.15 (default), 3.11.17, 3.10.22
+
 # 3.0.1
 
 ## Pybind
