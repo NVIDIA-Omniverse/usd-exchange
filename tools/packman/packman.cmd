@@ -3,9 +3,9 @@
 :: pad [xxxx]
 @call :ECHO_AND_RESET_ERROR
 
-set PM_PACKMAN_VERSION=8.6.4
-set PM_PYTHON_VERSION=3.12.15-nv1-windows-x86_64
-set PM_PACKMAN_COMMON_SHA256=52758116d5e3fa9994df063f81888b32ea1a873e36c0aa37c66b78cd30dbd496
+set PM_PACKMAN_VERSION=8.7.1
+set PM_PYTHON_VERSION=3.12.16-nv1-windows-x86_64
+set PM_PACKMAN_COMMON_SHA256=cbc97579485c99d32f02b2f5f6b5dac62f220adba7701282aa7cb824f6e3885f
 
 :: Optional configuration for local dev
 call :CONFIGURE
@@ -27,9 +27,13 @@ if %errorlevel% neq 0 ( exit /b %errorlevel% )
 :: Marshall environment variables into the current environment if they have been generated and remove temporary file
 if not defined PM_VAR_PATH_ARG goto :eof
 if exist "%PM_VAR_PATH%" (
-	for /F "usebackq tokens=*" %%A in (`findstr /R /X "PM_[A-Za-z0-9_]*=.*" "%PM_VAR_PATH%"`) do set "%%A"
+	rem FOR /F swallows the child exit code, so use a success marker.
+	rem Successful pull/install output always contains at least PM_PATHS=.
+	set PM_VAR_IMPORT_OK_=
+	for /F "usebackq tokens=*" %%A in (`findstr /R /X "PM_[A-Za-z0-9_]*=.*" "%PM_VAR_PATH%" ^&^& echo PM_VAR_IMPORT_OK_^=1`) do set "%%A"
+	if not defined PM_VAR_IMPORT_OK_ goto :VAR_ERROR
+	set PM_VAR_IMPORT_OK_=
 )
-if %errorlevel% neq 0 ( goto :VAR_ERROR )
 
 if exist "%PM_VAR_PATH%" (
 	del /F "%PM_VAR_PATH%"
@@ -62,7 +66,7 @@ exit /b 0
 
 :SET_VAR_PATH
 :: Generate temporary path for variable file
-for /f "delims=" %%a in ('%PM_PYTHON% -S -s -u -E -c "import tempfile;file = tempfile.NamedTemporaryFile(mode='w+t', delete=False);print(file.name)"') do (set PM_VAR_PATH=%%a)
+for /f "delims=" %%a in ('^""%PM_PYTHON%" -S -s -u -E -c "import tempfile;file = tempfile.NamedTemporaryFile(mode='w+t', delete=False);print(file.name)"^"') do (set PM_VAR_PATH=%%a)
 set PM_VAR_PATH_ARG=--var-path="%PM_VAR_PATH%"
 goto :RUN_PM_MODULE
 
