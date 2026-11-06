@@ -147,7 +147,15 @@ Stderr:
             ],
         )
 
-        pythonExeSuffix = "" if platform.system().lower() == "windows" else f"{sys.version_info.major}.{sys.version_info.minor}"
+        system = platform.system().lower()
+        if system == "windows":
+            programName = "python"
+        elif system == "darwin":
+            # OpenUSD reports the executable as it was launched (_NSGetExecutablePath), without resolving symlinks
+            programName = os.path.basename(sys.executable)
+        else:
+            # OpenUSD reads /proc/self/exe, which resolves any symlink to the versioned interpreter
+            programName = f"python{sys.version_info.major}.{sys.version_info.minor}"
         self.assertOutputStreams(
             command=command.format(
                 level=usdex.core.DiagnosticsLevel.eStatus,
@@ -158,7 +166,7 @@ Stderr:
             expectedStdout=[],
             expectedStderr=[
                 "[Status] This is a succinct status",  # usdex formatting
-                f"Status: This is a succinct status [python{pythonExeSuffix}]",  # default formatting
+                f"Status: This is a succinct status [{programName}]",  # default formatting
                 "[Status] This is a succinct status",  # usdex formatting
             ],
         )
