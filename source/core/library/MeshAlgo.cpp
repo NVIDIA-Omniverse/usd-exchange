@@ -258,7 +258,6 @@ std::vector<pxr::GfVec3f> computeFaceVaryingNormals(
     std::vector<pxr::GfVec3f> cornerNormals;
     cornerNormals.reserve(faceVertexIndices.size());
 
-    size_t vertexIndex = 0;
     for (size_t faceIndex = 0; faceIndex < faceVertexCounts.size(); ++faceIndex)
     {
         const int vertexCount = faceVertexCounts[faceIndex];
@@ -269,8 +268,6 @@ std::vector<pxr::GfVec3f> computeFaceVaryingNormals(
         {
             cornerNormals.push_back(faceNormal);
         }
-
-        vertexIndex += vertexCount;
     }
 
     return cornerNormals;
