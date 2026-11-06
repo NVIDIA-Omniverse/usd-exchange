@@ -93,6 +93,21 @@ if(USDEX_USD_ROOT AND EXISTS "${USDEX_USD_ROOT}/include/pxr/pxr.h")
     endif()
 endif()
 
+# See usdex_target_link_usd(): link Python into shared libraries via dynamic lookup instead of libpython. It defaults to
+# OpenUSD's own PXR_PY_UNDEFINED_DYNAMIC_LOOKUP, which its exported targets record by linking Python into executables only.
+# Python's sysconfig can't decide it: python-build-standalone (e.g. uv) reports a shared LDLIBRARY, yet its interpreter
+# carries Python statically and never loads that libpython.
+set(_usdex_py_lookup_default OFF)
+if(USDEX_USD_ROOT AND EXISTS "${USDEX_USD_ROOT}/cmake/pxrTargets.cmake")
+    file(STRINGS "${USDEX_USD_ROOT}/cmake/pxrTargets.cmake" _usdex_pxr_exe_only_python REGEX "EXECUTABLE>:Python3::Python>" LIMIT_COUNT 1)
+    if(_usdex_pxr_exe_only_python)
+        set(_usdex_py_lookup_default ON)
+    endif()
+endif()
+option(USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP "Resolve Python symbols of usdex shared libraries from the host process instead of linking libpython (defaults to OpenUSD's choice)" ${_usdex_py_lookup_default})
+unset(_usdex_py_lookup_default)
+unset(_usdex_pxr_exe_only_python)
+
 # Find the Python development files. A macro rather than a function so the results land in the caller's scope.
 # An empty or "0" `version` accepts whatever Python is discoverable.
 macro(usdex_find_python version)
@@ -219,9 +234,13 @@ function(usdex_target_link_usd target)
             target_link_libraries(${target} PRIVATE "${USDEX_USDLIB_python}")
         endif()
 
-        # an extension module resolves libpython from the interpreter that loads it and must not link its own
+        # an extension module resolves libpython from the interpreter that loads it and must not link its own. With
+        # USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP (the counterpart of OpenUSD's PXR_PY_UNDEFINED_DYNAMIC_LOOKUP) shared
+        # libraries do the same and only executables link libpython: required when the interpreter statically links
+        # Python (e.g. python-build-standalone / uv on macOS), where a linked libpython is a second, uninitialized runtime
         get_target_property(_usdex_target_type ${target} TYPE)
-        if(_usdex_target_type STREQUAL "MODULE_LIBRARY")
+        if(_usdex_target_type STREQUAL "MODULE_LIBRARY"
+            OR (USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP AND NOT _usdex_target_type STREQUAL "EXECUTABLE"))
             target_link_libraries(${target} PRIVATE Python3::Module)
         else()
             target_link_libraries(${target} PRIVATE Python3::Python)
