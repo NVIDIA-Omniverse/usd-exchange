@@ -204,6 +204,9 @@ if(USDEX_BUILD_TESTS)
     set_target_properties(test_usdex_core PROPERTIES INSTALL_RPATH "${USDEX_RPATH_ORIGIN}/../${CMAKE_INSTALL_LIBDIR}")
     target_link_libraries(test_usdex_core PRIVATE usdex_build_options usdex_sdk_build_options usdex_usd_headers usdex_core)
     target_include_directories(test_usdex_core SYSTEM PRIVATE "${USDEX_CXXOPTS_INCLUDE_DIR}" "${USDEX_DOCTEST_INCLUDE_DIR}")
+    # doctest otherwise forward-declares std::ostream & operator<< itself, which mismatches libc++'s ABI-tagged
+    # declarations and leaves `operator<<(ostream&, const std::string&)` undefined at link time
+    target_compile_definitions(test_usdex_core PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
     usdex_target_link_usd(test_usdex_core arch gf sdf tf usd usdGeom usdPhysics usdUtils vt)
 endif()
 
