@@ -101,7 +101,13 @@ set(_release "$<CONFIG:Release>")
 set(_debug "$<CONFIG:Debug>")
 set(_x86_64 "$<STREQUAL:${CMAKE_SYSTEM_PROCESSOR},x86_64>")
 target_compile_options(usdex_sdk_build_options INTERFACE
-    "$<${_gnu}:-fdiagnostics-color;-fvisibility=hidden;-Wall;-Wextra;-Wvla;-Wshadow;-Wundef;-Wconversion;-Werror;-fstack-protector-strong>"
+    "$<${_gnu}:-fdiagnostics-color;-Wall;-Wextra;-Wvla;-Wshadow;-Wundef;-Wconversion;-Werror;-fstack-protector-strong>"
+    "$<${_gnu}:-fvisibility=hidden>"
+    # Apple's arm64 libc++ compares a hidden type's RTTI by address against a default-visibility copy, so the hidden copy
+    # of an OpenUSD type made here (e.g. the SdfSpecifier inside a VtValue) never matches the one in OpenUSD, which builds
+    # with default visibility, and OpenUSD reads the value as the wrong type (prim specifiers come back as `over`).
+    # Keep types (and so their RTTI) at default visibility while functions stay hidden. The flag is cc1-only, hence -Xclang.
+    "$<$<AND:$<CXX_COMPILER_ID:AppleClang,Clang>,$<PLATFORM_ID:Darwin>>:SHELL:-Xclang -ftype-visibility=default>"
     "$<$<AND:${_gnu},${_debug}>:-g>"
     "$<$<AND:${_gnu},${_x86_64}>:-fstack-clash-protection>"
     "$<${_msvc}:/W4;/Zi;/WX;/MP;/guard:cf>"
