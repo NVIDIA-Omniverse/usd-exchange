@@ -12,6 +12,7 @@
 - Fixed compiling against the public headers with Clang when OpenUSD's `PXR_NS` is `pxr`
 - Fixed building from source with CMake on macOS. macOS is still not an officially supported platform, and no macOS packages or wheels are published
   - Configuring fails if `CMAKE_OSX_DEPLOYMENT_TARGET` is older than the macOS the linked OpenUSD requires
+- Fixed `install_usdex` for OpenUSD 26.08+, which installs its python modules to `site-packages`
 
 ## Dependencies
 
