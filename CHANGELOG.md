@@ -1,5 +1,11 @@
 # 3.1.0dev
 
+## Dev Tools
+
+### Fixes
+
+- Fixed `-Wsign-conversion` & `-Wunused-but-set-variable` errors when building from source with Clang
+
 ## Dependencies
 
 ### Runtime Deps

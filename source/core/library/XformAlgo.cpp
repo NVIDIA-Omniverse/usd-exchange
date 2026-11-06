@@ -144,7 +144,8 @@ GfVec3d computeXyzRotationsFromRotation(const GfRotation& rotate)
 GfRotation computeRotation(const GfVec3f& rotations, const usdex::core::RotationOrder rotationOrder)
 {
     static const GfVec3d xyzAxes[] = { GfVec3d::XAxis(), GfVec3d::YAxis(), GfVec3d::ZAxis() };
-    const GfVec3i indices = getAxisIndices(rotationOrder);
+    const GfVec3i axisIndices = getAxisIndices(rotationOrder);
+    const size_t indices[] = { static_cast<size_t>(axisIndices[0]), static_cast<size_t>(axisIndices[1]), static_cast<size_t>(axisIndices[2]) };
 
     GfRotation rotation = GfRotation(xyzAxes[indices[0]], rotations[indices[0]]);
     if (rotations[indices[1]] != 0.0)

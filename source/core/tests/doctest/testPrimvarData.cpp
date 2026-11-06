@@ -49,7 +49,7 @@ void testPrimvarData(const TfToken& interpolation, VtArray<T>& values, int eleme
     CHECK_THROWS_WITH(primvarData.indices(), "It is invalid to call indices() on PrimvarData unless hasIndices() returns true");
     if (elementSize > 0)
     {
-        CHECK(primvarData.effectiveSize() == values.size() / elementSize);
+        CHECK(primvarData.effectiveSize() == values.size() / static_cast<size_t>(elementSize));
     }
     else
     {
@@ -76,7 +76,7 @@ void testPrimvarData(const TfToken& interpolation, VtArray<T>& values, VtIntArra
     CHECK(primvarData.indices().IsIdentical(indices));
     if (elementSize > 0)
     {
-        CHECK(primvarData.effectiveSize() == indices.size() / elementSize);
+        CHECK(primvarData.effectiveSize() == indices.size() / static_cast<size_t>(elementSize));
     }
     else
     {

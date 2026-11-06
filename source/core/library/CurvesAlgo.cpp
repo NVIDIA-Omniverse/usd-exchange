@@ -166,7 +166,7 @@ bool validateTopology(
             }
         }
 
-        numVertices += vertCount;
+        numVertices += static_cast<size_t>(vertCount);
     }
 
     if (numVertices != numPoints)
@@ -220,7 +220,7 @@ size_t varyingPrimvarSize(
     else if (wrap == UsdGeomTokens->periodic)
     {
         int vStep = (basis == UsdGeomTokens->bezier) ? 3 : 1;
-        return std::accumulate(
+        return static_cast<size_t>(std::accumulate(
             std::cbegin(curveVertexCounts),
             std::cend(curveVertexCounts),
             0,
@@ -228,7 +228,7 @@ size_t varyingPrimvarSize(
             {
                 return segmentCount + (vertexCount / vStep);
             }
-        );
+        ));
     }
     else
     {
@@ -259,7 +259,7 @@ size_t varyingPrimvarSize(
             );
         }
 
-        return segmentCount + curveVertexCounts.size();
+        return static_cast<size_t>(segmentCount) + curveVertexCounts.size();
     }
 }
 
