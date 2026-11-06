@@ -33,7 +33,7 @@ function(usdex_add_python_module target)
     file(RELATIVE_PATH _usdex_lib_rpath "${_usdex_module_dir}" "${_usdex_lib_dir}")
 
     set_target_properties(${target} PROPERTIES OUTPUT_NAME "_${ARG_MODULE_NAME}"
-        INSTALL_RPATH "$ORIGIN/${_usdex_lib_rpath}")
+        INSTALL_RPATH "${USDEX_RPATH_ORIGIN}/${_usdex_lib_rpath}")
 
     target_compile_definitions(${target} PRIVATE "MODULE_NAME=${ARG_MODULE_NAME}")
     target_include_directories(${target} PRIVATE "${CMAKE_SOURCE_DIR}/include")
