@@ -5,6 +5,7 @@
 ### Fixes
 
 - Fixed `-Wsign-conversion` & `-Wunused-but-set-variable` errors when building from source with Clang
+- Fixed compiling against the public headers with Clang when OpenUSD's `PXR_NS` is `pxr`
 
 ## Dependencies
 
