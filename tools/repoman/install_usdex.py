@@ -422,6 +422,7 @@ def __install(
             [
                 [tbb_path + "/lib/${lib_prefix}" + "tbb_debug" + "${lib_ext}*", libInstallDir],
                 [tbb_path + "/bin/${lib_prefix}" + "tbb12_debug" + "${lib_ext}*", libInstallDir],  # windows
+                [tbb_path + "/lib/${lib_prefix}" + "tbb_debug.*" + "${lib_ext}", libInstallDir],  # macos
             ]
         )
     else:
@@ -429,6 +430,7 @@ def __install(
             [
                 [tbb_path + "/lib/${lib_prefix}" + "tbb" + "${lib_ext}*", libInstallDir],
                 [tbb_path + "/bin/${lib_prefix}" + "tbb12" + "${lib_ext}*", libInstallDir],  # windows
+                [tbb_path + "/lib/${lib_prefix}" + "tbb.*" + "${lib_ext}", libInstallDir],  # macos
             ]
         )
 
