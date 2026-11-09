@@ -49,15 +49,19 @@
 #endif
 
 // Allow consumers to use `pxr::` regardless of PXR_NS value.
-// MSVC rejects redundant namespace aliases (C2386), so on Windows we detect
-// whether PXR_NS is already "pxr" and skip the alias when it would be redundant.
-// GCC/Clang accept redundant aliases per the C++ standard.
+// When PXR_NS is already "pxr" (the OpenUSD default), the alias would redefine an original namespace name, which
+// MSVC (C2386) and Clang reject; only GCC tolerates it. So detect that case on every platform and skip the alias.
+// The detection evaluates an undefined identifier in `#if` for any other PXR_NS, hence the -Wundef / C4668 guards.
 #include <pxr/base/arch/defines.h>
 #include <pxr/pxr.h>
 #if PXR_USE_NAMESPACES
 #if defined(ARCH_OS_WINDOWS)
 #pragma warning(push)
 #pragma warning(disable : 4668)
+#else
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wundef"
+#endif
 #define USDEX_PP_CAT_IMPL(a, b) a##b
 #define USDEX_PP_CAT(a, b) USDEX_PP_CAT_IMPL(a, b)
 #define USDEX_PXR_NS_IS_pxr 1
@@ -67,8 +71,9 @@ namespace pxr = ::PXR_NS;
 #undef USDEX_PXR_NS_IS_pxr
 #undef USDEX_PP_CAT
 #undef USDEX_PP_CAT_IMPL
+#if defined(ARCH_OS_WINDOWS)
 #pragma warning(pop)
 #else
-namespace pxr = ::PXR_NS;
+#pragma GCC diagnostic pop
 #endif
 #endif // PXR_USE_NAMESPACES

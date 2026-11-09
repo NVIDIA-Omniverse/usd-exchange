@@ -305,7 +305,7 @@ TfTokenVector getValidNames(
             {
                 // Avoid allocating suffixed names that exist in the list of supplied names
                 // This increases the number of cases where the requested name is returned unchanged
-                if (name == validName || std::find(names.begin() + nameIndex + 1, names.end(), name) == names.end())
+                if (name == validName || std::find(names.begin() + static_cast<std::ptrdiff_t>(nameIndex) + 1, names.end(), name) == names.end())
                 {
                     result.push_back(nameToken);
                     cache.usedNames.push_back(nameToken);

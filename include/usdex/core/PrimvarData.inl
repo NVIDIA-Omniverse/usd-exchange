@@ -335,7 +335,8 @@ size_t PrimvarData<T>::effectiveSize() const
 {
     if (m_elementSize > 0)
     {
-        return m_indices.empty() ? m_values.size() / m_elementSize : m_indices.size() / m_elementSize;
+        const size_t elementSize = static_cast<size_t>(m_elementSize);
+        return m_indices.empty() ? m_values.size() / elementSize : m_indices.size() / elementSize;
     }
     else
     {
@@ -358,14 +359,14 @@ bool PrimvarData<T>::isValid() const
 
     if (m_indices.empty())
     {
-        if (m_elementSize > 0 && (m_values.size() % m_elementSize))
+        if (m_elementSize > 0 && (m_values.size() % static_cast<size_t>(m_elementSize)))
         {
             return false;
         }
     }
     else
     {
-        if (m_elementSize > 0 && (m_indices.size() % m_elementSize))
+        if (m_elementSize > 0 && (m_indices.size() % static_cast<size_t>(m_elementSize)))
         {
             return false;
         }
@@ -417,7 +418,7 @@ bool PrimvarData<T>::index()
         {
             if (size_t(index) < m_values.size())
             {
-                flattenedValues.push_back(m_values[index]);
+                flattenedValues.push_back(m_values[static_cast<size_t>(index)]);
             }
             else
             {
@@ -489,7 +490,7 @@ bool PrimvarData<T>::hasUnindexedValues() const
     const size_t indexCount = this->indices().size();
     for (size_t i = 0; i < indexCount; ++i)
     {
-        used[this->indices()[i]] = true;
+        used[static_cast<size_t>(this->indices()[i])] = true;
     }
     for (size_t i = 0; i < used.size(); ++i)
     {

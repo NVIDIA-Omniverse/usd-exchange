@@ -129,20 +129,20 @@ std::vector<pxr::GfVec3f> computeFaceNormals(
             hasDegenerateFaces = true;
             // Fallback to a default normal if the face has less than 3 vertices
             faceNormals.push_back(defaultNormal);
-            vertexIndex += vertexCount;
+            vertexIndex += static_cast<size_t>(vertexCount);
             continue;
         }
 
         vectorArea = GfVec3d(0.0, 0.0, 0.0);
 
         // Get the first vertex
-        const GfVec3f& v0 = points[faceVertexIndices[vertexIndex]];
+        const GfVec3f& v0 = points[static_cast<size_t>(faceVertexIndices[vertexIndex])];
 
         // Sum cross products of consecutive edges
         for (int i = 1; i < vertexCount - 1; ++i)
         {
-            const GfVec3f& v1 = points[faceVertexIndices[vertexIndex + i]];
-            const GfVec3f& v2 = points[faceVertexIndices[vertexIndex + i + 1]];
+            const GfVec3f& v1 = points[static_cast<size_t>(faceVertexIndices[vertexIndex + static_cast<size_t>(i)])];
+            const GfVec3f& v2 = points[static_cast<size_t>(faceVertexIndices[vertexIndex + static_cast<size_t>(i) + 1])];
 
             // Cross product of (v1-v0) and (v2-v0)
             const GfVec3d edge1 = GfVec3d(v1) - GfVec3d(v0);
@@ -164,7 +164,7 @@ std::vector<pxr::GfVec3f> computeFaceNormals(
             faceNormals.push_back(defaultNormal);
         }
 
-        vertexIndex += vertexCount;
+        vertexIndex += static_cast<size_t>(vertexCount);
     }
 
     if (hasDegenerateFaces && reason != nullptr)
@@ -203,14 +203,14 @@ std::vector<pxr::GfVec3f> computeVertexNormals(
 
         for (int i = 0; i < vertexCount; ++i)
         {
-            int vertexIdx = faceVertexIndices[vertexIndex + i];
+            int vertexIdx = faceVertexIndices[vertexIndex + static_cast<size_t>(i)];
             if (vertexIdx >= 0 && vertexIdx < static_cast<int>(points.size()))
             {
-                vertexNormals[vertexIdx] += faceNormal;
+                vertexNormals[static_cast<size_t>(vertexIdx)] += faceNormal;
             }
         }
 
-        vertexIndex += vertexCount;
+        vertexIndex += static_cast<size_t>(vertexCount);
     }
 
     // Normalize vertex normals
@@ -258,7 +258,6 @@ std::vector<pxr::GfVec3f> computeFaceVaryingNormals(
     std::vector<pxr::GfVec3f> cornerNormals;
     cornerNormals.reserve(faceVertexIndices.size());
 
-    size_t vertexIndex = 0;
     for (size_t faceIndex = 0; faceIndex < faceVertexCounts.size(); ++faceIndex)
     {
         const int vertexCount = faceVertexCounts[faceIndex];
@@ -269,8 +268,6 @@ std::vector<pxr::GfVec3f> computeFaceVaryingNormals(
         {
             cornerNormals.push_back(faceNormal);
         }
-
-        vertexIndex += vertexCount;
     }
 
     return cornerNormals;
@@ -312,9 +309,9 @@ bool validateUnusedMeshTopology(
         const int vertexCount = faceVertexCounts[faceIndex];
         for (int i = 0; i < vertexCount; ++i)
         {
-            usedVertices[faceVertexIndices[vertexIndex + i]] = true;
+            usedVertices[static_cast<size_t>(faceVertexIndices[vertexIndex + static_cast<size_t>(i)])] = true;
         }
-        vertexIndex += vertexCount;
+        vertexIndex += static_cast<size_t>(vertexCount);
     }
 
     // Check if any vertices are not referenced by the faces
