@@ -6,8 +6,10 @@
 
 - Added the `USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP` CMake option for Python interpreters that carry Python statically, defaulting to OpenUSD's own `PXR_PY_UNDEFINED_DYNAMIC_LOOKUP`
 - Added imported CMake targets for the OpenUSD runtime the package locates: `usdex::usd::<library>`, `usdex::tbb` & `usdex::materialx::<library>`, with their library files, Windows import libraries & SONAMEs
-  - `usdex_target_link_usd()` links through them, so the link closure is discoverable from the consuming target
-  - `usdex_get_usd_runtime()` returns every runtime target plus the OpenUSD plugin directories, for staging a complete runtime
+  - `usdex_target_link_usd()` links through them, so the link closure is discoverable from the consuming target, including the MaterialX libraries each OpenUSD library links
+  - `usdex::tbb` carries a `TBB_USE_DEBUG` that agrees with the oneTBB it links, and `__TBB_NO_IMPLICIT_LINKAGE=1` on Windows
+  - `usdex_get_usd_runtime()` returns the runtime targets plus the OpenUSD plugin directories & their destinations, for staging a complete runtime
+- The CMake package reuses the interpreter a project found through `find_package(Python)` when its version matches
 
 ### Fixes
 
@@ -18,7 +20,7 @@
 - Fixed `install_usdex` for OpenUSD 26.08+, which installs its python modules to `site-packages`
 - Fixed `install_usdex` missing oneTBB on macOS, where its library carries its version before the extension (`libtbb.12.dylib`)
 - Fixed `usdex_build_options` defining `TBB_USE_DEBUG=1` & `DEBUG` for every Debug consumer
-  - `usdex_target_link_usd()` now defines `TBB_USE_DEBUG=1` only when a Debug build links the debug oneTBB, so Debug consumers can link release OpenUSD & oneTBB
+  - `TBB_USE_DEBUG` now comes from `usdex::tbb` and agrees with the oneTBB linked, so Debug consumers can link release OpenUSD & oneTBB
   - `DEBUG` is no longer passed to consumers, as it also enables OpenUSD's `ARCH_DEV_BUILD` checks in their code
 
 ## Dependencies
@@ -26,6 +28,10 @@
 ### Runtime Deps
 
 - Python 3.13.18, 3.12.16 (default), 3.11.18, 3.10.22
+
+### Dev Tools
+
+- CMake 3.21 or newer is required to build from source (previously 3.20)
 
 # 3.0.1
 

@@ -6,7 +6,7 @@
 # internal flavor-matrix driver (which only varies the inputs: USD prefix, Python version, ABI).
 # Both assemble the runtime tree with `cmake --install --prefix <dir>`.
 
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)
 project(usdex CXX)
 
 list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
