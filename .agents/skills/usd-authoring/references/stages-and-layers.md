@@ -25,7 +25,7 @@ Default to USDC for production geometry, materials, and asset library layers. Us
 
 ## OpenUSD 25.11 portability
 
-`UsdcFileFormat`, `UsdaFileFormat`, and `CrateInfo` moved from `Usd` to `Sdf`. Use `usdex.core.getUsdLayerEncoding(layer)` instead of querying the file-format classes directly. For Crate version queries, gate on `Usd.GetVersion()` and use `Sdf.CrateInfo` (≥ 25.11) or `Usd.CrateInfo` (older). To target older runtimes, set `USD_WRITE_NEW_USDC_FILES_AS_VERSION` / `USD_WRITE_NEW_USDA_FILES_AS_VERSION` *before* importing any USD module.
+`UsdcFileFormat`, `UsdaFileFormat`, and `CrateInfo` moved from `Usd` to `Sdf`. Use `usdex.core.getUsdLayerEncoding(layer)` instead of querying the file-format classes directly. For Crate version queries, gate on `Usd.GetVersion()` and use `Sdf.CrateInfo` (≥ 25.11) or `Usd.CrateInfo` (older). To target older runtimes, set `USD_WRITE_NEW_USDC_FILES_AS_VERSION` / `USD_WRITE_NEW_USDA_FILES_AS_VERSION` *before* importing any USD module. Never target a Crate Version older than 0.8.0, the AOUSD Core Specification's minimum on write. OpenUSD 26.11+ rejects versions older than 0.4.0 and warns that 0.4.0 up to 0.8.0 are deprecated. The SDK's official packages and wheels reject versions older than 0.4.0 on every OpenUSD flavor; builds from source against your own pre-26.11 OpenUSD do not.
 
 The canonical converter open-or-create entry point: `Sdf.Layer.FindOrOpen(identifier)`; if null, call `usdex.core.createStage(...)`; otherwise `Usd.Stage.Open(identifier)`. Use the same `defaultPrimName=getValidPrimName(...)` and `AUTHORING_METADATA` in both branches.
 
