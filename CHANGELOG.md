@@ -17,6 +17,9 @@
   - Configuring fails if `CMAKE_OSX_DEPLOYMENT_TARGET` is older than the macOS the linked OpenUSD requires
 - Fixed `install_usdex` for OpenUSD 26.08+, which installs its python modules to `site-packages`
 - Fixed `install_usdex` missing oneTBB on macOS, where its library carries its version before the extension (`libtbb.12.dylib`)
+- Fixed `usdex_build_options` defining `TBB_USE_DEBUG=1` & `DEBUG` for every Debug consumer
+  - `usdex_target_link_usd()` now defines `TBB_USE_DEBUG=1` only when a Debug build links the debug oneTBB, so Debug consumers can link release OpenUSD & oneTBB
+  - `DEBUG` is no longer passed to consumers, as it also enables OpenUSD's `ARCH_DEV_BUILD` checks in their code
 
 ## Dependencies
 

@@ -360,7 +360,7 @@ NOMINMAX
 TBB_SUPPRESS_DEPRECATED_MESSAGES
 ```
 
-The debug configuration will also need to use explicitly enable the debug build of TBB:
+A debug configuration that links the debug build of TBB (the `.debug` packages) also needs to enable it explicitly:
 ```text
 TBB_USE_DEBUG=1
 ```

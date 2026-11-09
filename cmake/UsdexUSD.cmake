@@ -485,6 +485,12 @@ function(usdex_target_link_usd target)
     # carries the release and debug locations, so each configuration links the matching one.
     if(TARGET usdex::tbb)
         target_link_libraries(${target} PRIVATE usdex::tbb)
+        # oneTBB's headers must agree with the library linked, so TBB_USE_DEBUG=1 only where a Debug build links the
+        # debug TBB. A Debug build linking release TBB (e.g. a module sharing the release wheel's OpenUSD) gets no
+        # define from us, leaving oneTBB's own default or the consumer's choice. find_package(TBB)'s TBB::tbb carries its own.
+        if(USDEX_USDLIB_tbb_DEBUG)
+            target_compile_definitions(${target} PRIVATE "$<$<CONFIG:Debug>:TBB_USE_DEBUG=1>")
+        endif()
     endif()
 
     # a Python-enabled OpenUSD reaches Python.h from its public headers (VtValue -> TfPyObjWrapper), so consumers

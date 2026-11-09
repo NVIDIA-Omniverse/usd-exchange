@@ -20,11 +20,11 @@ set(_gnu "$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID
 set(_msvc "$<CXX_COMPILER_ID:MSVC>")
 set(_debug "$<CONFIG:Debug>")
 
-# Preprocessor defines (parity with premake): NDEBUG/DEBUG, TBB, file offsets, libstdc++ ABI, NOMINMAX.
+# Preprocessor defines (parity with premake): NDEBUG, TBB, file offsets, libstdc++ ABI, NOMINMAX.
+# TBB_USE_DEBUG is not one of them: it must match the oneTBB actually linked, which only usdex_target_link_usd() knows,
+# and a Debug consumer may deliberately link release OpenUSD & oneTBB. The bare DEBUG define is private to our own targets.
 target_compile_definitions(usdex_build_options INTERFACE
     TBB_SUPPRESS_DEPRECATED_MESSAGES  # can be removed for USD 25.08+ as those packages use onetbb, but leaving in place to support public BYOUSD
-    "$<${_debug}:DEBUG>"
-    "$<${_debug}:TBB_USE_DEBUG=1>"
     "$<$<NOT:${_debug}>:NDEBUG>"
 )
 if(UNIX AND NOT APPLE)
