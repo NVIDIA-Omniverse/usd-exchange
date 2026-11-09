@@ -356,15 +356,23 @@ function(_usdex_import_runtime_targets)
         endif()
         add_library(usdex::tbb SHARED IMPORTED GLOBAL)
         set_target_properties(usdex::tbb PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${USDEX_TBB_ROOT}/include")
+        # oneTBB's headers must agree with the library linked, so TBB_USE_DEBUG follows it: 1 where the debug library
+        # is linked and 0 where the release one is, including a Debug build that deliberately links release oneTBB
+        # (e.g. a module sharing the release wheel's OpenUSD), where oneTBB would otherwise derive 1 from _DEBUG
         if(USDEX_USDLIB_tbb_RELEASE)
             _usdex_set_imported_library(usdex::tbb "" "${USDEX_USDLIB_tbb_RELEASE}" "${USDEX_TBB_ROOT}")
             if(USDEX_USDLIB_tbb_DEBUG)
                 _usdex_set_imported_library(usdex::tbb "_DEBUG" "${USDEX_USDLIB_tbb_DEBUG}" "${USDEX_TBB_ROOT}")
+                set(_tbb_use_debug "$<IF:$<CONFIG:Debug>,TBB_USE_DEBUG=1,TBB_USE_DEBUG=0>")
+            else()
+                set(_tbb_use_debug "TBB_USE_DEBUG=0")
             endif()
         else()
             # a debug-only package serves every configuration, as linking it did before these targets existed
             _usdex_set_imported_library(usdex::tbb "" "${USDEX_USDLIB_tbb_DEBUG}" "${USDEX_TBB_ROOT}")
+            set(_tbb_use_debug "TBB_USE_DEBUG=1")
         endif()
+        set_property(TARGET usdex::tbb PROPERTY INTERFACE_COMPILE_DEFINITIONS "${_tbb_use_debug}")
         list(APPEND _runtime_targets usdex::tbb)
     elseif(TARGET TBB::tbb)
         # TBB::tbb is local to the directory that found it, so promote it when that is this directory, letting usdex::tbb
@@ -376,9 +384,15 @@ function(_usdex_import_runtime_targets)
         if(_tbb_imported AND NOT _tbb_global AND _tbb_dir STREQUAL CMAKE_CURRENT_SOURCE_DIR)
             set_property(TARGET TBB::tbb PROPERTY IMPORTED_GLOBAL TRUE)
         endif()
+        # TBB::tbb carries its own TBB_USE_DEBUG
         add_library(usdex::tbb INTERFACE IMPORTED GLOBAL)
         set_property(TARGET usdex::tbb PROPERTY INTERFACE_LINK_LIBRARIES TBB::tbb)
         list(APPEND _runtime_targets TBB::tbb)
+    endif()
+    # usdex::tbb links its import library explicitly, so oneTBB's `#pragma comment(lib, ...)` auto-link could only be
+    # redundant, or wrong when it names tbb12_debug.lib for a build that links release oneTBB
+    if(WIN32 AND TARGET usdex::tbb)
+        set_property(TARGET usdex::tbb APPEND PROPERTY INTERFACE_COMPILE_DEFINITIONS __TBB_NO_IMPLICIT_LINKAGE=1)
     endif()
 
     # MaterialX: the separate package, else the OpenUSD install it was built into (e.g. by build_usd.py)
@@ -537,15 +551,10 @@ function(usdex_target_link_usd target)
     endif()
 
     # USD's public headers inline TBB, so executables must link it, even when they name no OpenUSD library. usdex::tbb
-    # carries the release and debug locations, so each configuration links the matching one.
+    # carries the release and debug locations, so each configuration links the matching one, along with the
+    # TBB_USE_DEBUG that agrees with it.
     if(TARGET usdex::tbb)
         target_link_libraries(${target} PRIVATE usdex::tbb)
-        # oneTBB's headers must agree with the library linked, so TBB_USE_DEBUG=1 only where a Debug build links the
-        # debug TBB. A Debug build linking release TBB (e.g. a module sharing the release wheel's OpenUSD) gets no
-        # define from us, leaving oneTBB's own default or the consumer's choice. find_package(TBB)'s TBB::tbb carries its own.
-        if(USDEX_USDLIB_tbb_DEBUG)
-            target_compile_definitions(${target} PRIVATE "$<$<CONFIG:Debug>:TBB_USE_DEBUG=1>")
-        endif()
     endif()
 
     # a Python-enabled OpenUSD reaches Python.h from its public headers (VtValue -> TfPyObjWrapper), so consumers
