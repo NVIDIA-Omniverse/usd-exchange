@@ -153,6 +153,7 @@ macro(usdex_find_python version)
         # consumer code must not be steered at our Python
         unset(_usdex_had_python_root)
         unset(_usdex_had_python_strategy)
+        set(_usdex_python_components Development ${ARGN})
         if(DEFINED Python3_ROOT_DIR)
             set(_usdex_had_python_root "${Python3_ROOT_DIR}")
         endif()
@@ -166,12 +167,21 @@ macro(usdex_find_python version)
             if(NOT DEFINED Python3_FIND_STRATEGY)
                 set(Python3_FIND_STRATEGY LOCATION)
             endif()
+        elseif(NOT DEFINED Python3_EXECUTABLE AND DEFINED Python_EXECUTABLE
+            AND ("${version}" STREQUAL "" OR "${version}" STREQUAL "0"
+                OR "${Python_VERSION_MAJOR}.${Python_VERSION_MINOR}" STREQUAL "${version}"))
+            # a caller that found Python through FindPython (Python::Python) already chose its interpreter, so find
+            # that one rather than whichever FindPython3 would pick. FindPython3 locates the development files from
+            # a given interpreter only when the Interpreter component is requested too.
+            set(Python3_EXECUTABLE "${Python_EXECUTABLE}")
+            list(APPEND _usdex_python_components Interpreter)
         endif()
 
+        list(REMOVE_DUPLICATES _usdex_python_components)
         if("${version}" STREQUAL "" OR "${version}" STREQUAL "0")
-            find_package(Python3 REQUIRED COMPONENTS Development ${ARGN})
+            find_package(Python3 REQUIRED COMPONENTS ${_usdex_python_components})
         else()
-            find_package(Python3 ${version} EXACT REQUIRED COMPONENTS Development ${ARGN})
+            find_package(Python3 ${version} EXACT REQUIRED COMPONENTS ${_usdex_python_components})
         endif()
 
         if(DEFINED _usdex_had_python_root)
@@ -186,6 +196,7 @@ macro(usdex_find_python version)
         endif()
         unset(_usdex_had_python_root)
         unset(_usdex_had_python_strategy)
+        unset(_usdex_python_components)
     endif()
 endmacro()
 
