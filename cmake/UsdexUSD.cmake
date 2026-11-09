@@ -196,7 +196,7 @@ endmacro()
 #   usdex::usd::<name>         every OpenUSD library (e.g. usdex::usd::tf; usdex::usd::usd_ms for a monolithic build)
 #   usdex::tbb                 oneTBB, with a Debug location when the debug library is present
 #   usdex::materialx::<name>   every MaterialX library (e.g. usdex::materialx::MaterialXCore)
-# usdex_get_usd_runtime() returns them all plus the OpenUSD plugin directories.
+# usdex_get_usd_runtime() returns those the runtime loads plus the OpenUSD plugin directories.
 
 # Follow a library's own symlinks (libtbb.so -> libtbb.so.12 -> libtbb.so.12.13) to the file that holds it, so staging
 # copies the payload rather than a link. Only the file's links are followed: a package `root` that is itself a link
@@ -219,11 +219,13 @@ function(_usdex_follow_library_links path root out)
     set(${out} "${path}" PARENT_SCOPE)
 endfunction()
 
-# The name the dynamic loader knows a library by: the ELF SONAME (libtbb.so.12) or the Mach-O install name
-# (@rpath/libtbb.12.dylib). Falls back to the file name when the binary tools are unavailable.
-function(_usdex_read_soname library out)
+# The name the dynamic loader knows a library by, the ELF SONAME (libtbb.so.12) or the Mach-O install name
+# (@rpath/libtbb.12.dylib), and the names of the libraries it loads (its NEEDED entries or LC_LOAD_DYLIB commands).
+# Without the binary tools the name falls back to the file name and the dependencies to NOTFOUND.
+function(_usdex_read_library_names library soname_out dependencies_out)
     get_filename_component(_name "${library}" NAME)
     set(_soname "")
+    set(_dependencies NOTFOUND)
     if(APPLE)
         find_program(USDEX_OTOOL NAMES otool llvm-otool)
         if(USDEX_OTOOL)
@@ -232,6 +234,13 @@ function(_usdex_read_soname library out)
             if(_out MATCHES "\n([^\n]+)")
                 string(STRIP "${CMAKE_MATCH_1}" _soname)
             endif()
+            execute_process(COMMAND "${USDEX_OTOOL}" -L "${library}" OUTPUT_VARIABLE _out ERROR_QUIET)
+            string(REGEX MATCHALL "\n[ \t]+[^ \t\n]+ \\(compatibility" _lines "${_out}")
+            set(_dependencies)
+            foreach(_line IN LISTS _lines)
+                string(REGEX REPLACE "^\n[ \t]+([^ \t\n]+) \\(compatibility$" "\\1" _line "${_line}")
+                list(APPEND _dependencies "${_line}")
+            endforeach()
         endif()
         if(NOT _soname)
             set(_soname "@rpath/${_name}")
@@ -247,12 +256,19 @@ function(_usdex_read_soname library out)
             if(_out MATCHES "\\(SONAME\\)[^\n]*\\[([^]\n]+)\\]")
                 set(_soname "${CMAKE_MATCH_1}")
             endif()
+            string(REGEX MATCHALL "\\(NEEDED\\)[^\n]*\\[[^]\n]+\\]" _lines "${_out}")
+            set(_dependencies)
+            foreach(_line IN LISTS _lines)
+                string(REGEX REPLACE "^.*\\[([^]\n]+)\\]$" "\\1" _line "${_line}")
+                list(APPEND _dependencies "${_line}")
+            endforeach()
         endif()
         if(NOT _soname)
             set(_soname "${_name}")
         endif()
     endif()
-    set(${out} "${_soname}" PARENT_SCOPE)
+    set(${soname_out} "${_soname}" PARENT_SCOPE)
+    set(${dependencies_out} "${_dependencies}" PARENT_SCOPE)
 endfunction()
 
 # Set the IMPORTED_* location properties of `target` for one configuration suffix ("" or "_DEBUG"). `library` is the
@@ -276,10 +292,11 @@ function(_usdex_set_imported_library target config_suffix library root)
         )
     else()
         _usdex_follow_library_links("${library}" "${root}" _file)
-        _usdex_read_soname("${_file}" _soname)
+        _usdex_read_library_names("${_file}" _soname _dependencies)
         set_target_properties(${target} PROPERTIES
             IMPORTED_LOCATION${config_suffix} "${_file}"
             IMPORTED_SONAME${config_suffix} "${_soname}"
+            USDEX_LIBRARY_DEPENDENCIES "${_dependencies}"
         )
     endif()
 endfunction()
@@ -382,7 +399,6 @@ function(_usdex_import_runtime_targets)
         _usdex_set_imported_library(usdex::materialx::${_name} "" "${_library}" "${_materialx_root}")
         list(APPEND _materialx_targets usdex::materialx::${_name})
     endforeach()
-    list(APPEND _runtime_targets ${_materialx_targets})
 
     # OpenUSD: every library, since plugin descriptors name libraries beyond those any target links
     set(_usd_targets)
@@ -424,22 +440,52 @@ function(_usdex_import_runtime_targets)
         message(FATAL_ERROR "usdex: no OpenUSD libraries found in ${USDEX_USD_LIB_DIR}")
     endif()
 
-    # OpenUSD's public headers inline TBB, so anything linking OpenUSD links TBB too. The monolithic library also
-    # loads MaterialX's core libraries although nothing that links it does, so its closure carries them.
+    # OpenUSD's public headers inline TBB, so anything linking OpenUSD links TBB too
     foreach(_target IN LISTS _usd_targets)
         set_target_properties(${_target} PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${USDEX_USD_INCLUDE_DIR}")
         if(TARGET usdex::tbb)
             set_property(TARGET ${_target} APPEND PROPERTY INTERFACE_LINK_LIBRARIES usdex::tbb)
         endif()
     endforeach()
-    if(USDEX_USD_MONOLITHIC)
-        foreach(_name MaterialXCore MaterialXFormat)
-            if(TARGET usdex::materialx::${_name})
-                set_property(TARGET usdex::usd::usd_ms APPEND PROPERTY INTERFACE_LINK_LIBRARIES usdex::materialx::${_name})
+
+    # Each OpenUSD library carries the MaterialX libraries it loads (e.g. usdMtlx, or usd_ms, which loads them although
+    # nothing that links it does), so link closures reach them. Only those belong to the runtime: the others, some of
+    # which pull in GL and X11, stay available as targets. Without the binary tools to read the dependencies (Windows),
+    # the libraries that always need MaterialX carry its core and format libraries.
+    set(_materialx_sonames)
+    foreach(_target IN LISTS _materialx_targets)
+        get_target_property(_soname ${_target} IMPORTED_SONAME)
+        list(APPEND _materialx_sonames "${_soname}")
+    endforeach()
+    set(_materialx_runtime)
+    foreach(_target IN LISTS _usd_targets)
+        get_target_property(_dependencies ${_target} USDEX_LIBRARY_DEPENDENCIES)
+        set(_materialx_linked)
+        if("${_dependencies}" STREQUAL "NOTFOUND")
+            if(_target MATCHES "^usdex::usd::(usd_ms|usdMtlx)$")
+                foreach(_name MaterialXCore MaterialXFormat)
+                    if(TARGET usdex::materialx::${_name})
+                        list(APPEND _materialx_linked usdex::materialx::${_name})
+                    endif()
+                endforeach()
             endif()
-        endforeach()
-    endif()
+        else()
+            foreach(_dependency IN LISTS _dependencies)
+                list(FIND _materialx_sonames "${_dependency}" _index)
+                if(_index GREATER -1)
+                    list(GET _materialx_targets ${_index} _materialx_target)
+                    list(APPEND _materialx_linked ${_materialx_target})
+                endif()
+            endforeach()
+        endif()
+        if(_materialx_linked)
+            set_property(TARGET ${_target} APPEND PROPERTY INTERFACE_LINK_LIBRARIES ${_materialx_linked})
+            list(APPEND _materialx_runtime ${_materialx_linked})
+        endif()
+    endforeach()
+    list(REMOVE_DUPLICATES _materialx_runtime)
     list(PREPEND _runtime_targets ${_usd_targets})
+    list(APPEND _runtime_targets ${_materialx_runtime})
 
     # Plugin descriptors resolve their libraries relative to themselves, so these directories keep their place beside
     # the OpenUSD libraries: each one's contents belong in a `usd` directory next to them.
