@@ -2,10 +2,16 @@
 
 ## Dev Tools
 
+### Features
+
+- Added the `USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP` CMake option for Python interpreters that carry Python statically, defaulting to OpenUSD's own `PXR_PY_UNDEFINED_DYNAMIC_LOOKUP`
+
 ### Fixes
 
 - Fixed `-Wsign-conversion` & `-Wunused-but-set-variable` errors when building from source with Clang
 - Fixed compiling against the public headers with Clang when OpenUSD's `PXR_NS` is `pxr`
+- Fixed building from source with CMake on macOS. macOS is still not an officially supported platform, and no macOS packages or wheels are published
+  - Configuring fails if `CMAKE_OSX_DEPLOYMENT_TARGET` is older than the macOS the linked OpenUSD requires
 
 ## Dependencies
 

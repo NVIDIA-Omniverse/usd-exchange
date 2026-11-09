@@ -50,6 +50,28 @@ if(USDEX_USD_ROOT AND EXISTS "${USDEX_USD_ROOT}/include/pxr/pxr.h")
 
     message(STATUS "usdex: OpenUSD at ${USDEX_USD_ROOT} (PXR_VERSION=${PXR_VERSION}, python=${USDEX_USD_WITH_PYTHON})")
 
+    # Every Mach-O binary declares the oldest macOS it loads on (its LC_BUILD_VERSION minos). Targeting an older macOS
+    # than the OpenUSD we link (CMAKE_OSX_DEPLOYMENT_TARGET, or MACOSX_DEPLOYMENT_TARGET which initializes it) yields
+    # binaries claiming support that OpenUSD can't back, which ld64 only warns about, so refuse it here instead.
+    if(APPLE AND CMAKE_OSX_DEPLOYMENT_TARGET)
+        foreach(_name "usd_tf" "tf" "usd_usd_ms" "usd_ms")
+            if(EXISTS "${USDEX_USD_LIB_DIR}/lib${_name}.dylib")
+                # a cross-compiling toolchain may lack otool; the check is then skipped rather than failing the configure
+                find_program(USDEX_OTOOL NAMES otool llvm-otool)
+                if(NOT USDEX_OTOOL)
+                    break()
+                endif()
+                execute_process(COMMAND "${USDEX_OTOOL}" -l "${USDEX_USD_LIB_DIR}/lib${_name}.dylib" OUTPUT_VARIABLE _usd_load_commands ERROR_QUIET)
+                string(REGEX MATCH "minos ([0-9.]+)" _usd_minos "${_usd_load_commands}")
+                if(CMAKE_MATCH_1 AND CMAKE_MATCH_1 VERSION_GREATER CMAKE_OSX_DEPLOYMENT_TARGET)
+                    message(FATAL_ERROR "usdex: CMAKE_OSX_DEPLOYMENT_TARGET is ${CMAKE_OSX_DEPLOYMENT_TARGET}, but the OpenUSD at "
+                        "${USDEX_USD_ROOT} requires macOS ${CMAKE_MATCH_1}. Raise the target, or rebuild OpenUSD with it.")
+                endif()
+                break()
+            endif()
+        endforeach()
+    endif()
+
     # SYSTEM include + link search dir; rpath-link resolves USD's inter-library deps at link time
     add_library(usdex_usd_headers INTERFACE)
     target_include_directories(usdex_usd_headers SYSTEM INTERFACE "${USDEX_USD_INCLUDE_DIR}")
@@ -92,6 +114,21 @@ if(USDEX_USD_ROOT AND EXISTS "${USDEX_USD_ROOT}/include/pxr/pxr.h")
         endif()
     endif()
 endif()
+
+# See usdex_target_link_usd(): link Python into shared libraries via dynamic lookup instead of libpython. It defaults to
+# OpenUSD's own PXR_PY_UNDEFINED_DYNAMIC_LOOKUP, which its exported targets record by linking Python into executables only.
+# Python's sysconfig can't decide it: python-build-standalone (e.g. uv) reports a shared LDLIBRARY, yet its interpreter
+# carries Python statically and never loads that libpython.
+set(_usdex_py_lookup_default OFF)
+if(USDEX_USD_ROOT AND EXISTS "${USDEX_USD_ROOT}/cmake/pxrTargets.cmake")
+    file(STRINGS "${USDEX_USD_ROOT}/cmake/pxrTargets.cmake" _usdex_pxr_exe_only_python REGEX "EXECUTABLE>:Python3::Python>" LIMIT_COUNT 1)
+    if(_usdex_pxr_exe_only_python)
+        set(_usdex_py_lookup_default ON)
+    endif()
+endif()
+option(USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP "Resolve Python symbols of usdex shared libraries from the host process instead of linking libpython (defaults to OpenUSD's choice)" ${_usdex_py_lookup_default})
+unset(_usdex_py_lookup_default)
+unset(_usdex_pxr_exe_only_python)
 
 # Find the Python development files. A macro rather than a function so the results land in the caller's scope.
 # An empty or "0" `version` accepts whatever Python is discoverable.
@@ -219,9 +256,13 @@ function(usdex_target_link_usd target)
             target_link_libraries(${target} PRIVATE "${USDEX_USDLIB_python}")
         endif()
 
-        # an extension module resolves libpython from the interpreter that loads it and must not link its own
+        # an extension module resolves libpython from the interpreter that loads it and must not link its own. With
+        # USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP (the counterpart of OpenUSD's PXR_PY_UNDEFINED_DYNAMIC_LOOKUP) shared
+        # libraries do the same and only executables link libpython: required when the interpreter statically links
+        # Python (e.g. python-build-standalone / uv on macOS), where a linked libpython is a second, uninitialized runtime
         get_target_property(_usdex_target_type ${target} TYPE)
-        if(_usdex_target_type STREQUAL "MODULE_LIBRARY")
+        if(_usdex_target_type STREQUAL "MODULE_LIBRARY"
+            OR (USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP AND NOT _usdex_target_type STREQUAL "EXECUTABLE"))
             target_link_libraries(${target} PRIVATE Python3::Module)
         else()
             target_link_libraries(${target} PRIVATE Python3::Python)

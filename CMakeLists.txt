@@ -80,7 +80,13 @@ include(GNUInstallDirs)  # early: CMAKE_INSTALL_LIBDIR/BINDIR feed the rpaths + 
 # bake $ORIGIN-relative rpaths (not CMake's default absolute build rpath) so the package is relocatable; the
 # default suits libs beside their USD siblings, per-target overrides below handle bin/ and the python/ bindings
 set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
-set(CMAKE_INSTALL_RPATH "$ORIGIN")
+# the loader-relative rpath token differs: $ORIGIN on ELF, @loader_path on Mach-O
+if(APPLE)
+    set(USDEX_RPATH_ORIGIN "@loader_path")
+else()
+    set(USDEX_RPATH_ORIGIN "$ORIGIN")
+endif()
+set(CMAKE_INSTALL_RPATH "${USDEX_RPATH_ORIGIN}")
 
 include(UsdexCompilerConfig)
 
@@ -95,16 +101,27 @@ set(_release "$<CONFIG:Release>")
 set(_debug "$<CONFIG:Debug>")
 set(_x86_64 "$<STREQUAL:${CMAKE_SYSTEM_PROCESSOR},x86_64>")
 target_compile_options(usdex_sdk_build_options INTERFACE
-    "$<${_gnu}:-fdiagnostics-color;-fvisibility=hidden;-Wall;-Wextra;-Wvla;-Wshadow;-Wundef;-Wconversion;-Werror;-fstack-protector-strong>"
+    "$<${_gnu}:-fdiagnostics-color;-Wall;-Wextra;-Wvla;-Wshadow;-Wundef;-Wconversion;-Werror;-fstack-protector-strong>"
+    "$<${_gnu}:-fvisibility=hidden>"
+    # Apple's arm64 libc++ compares a hidden type's RTTI by address against a default-visibility copy, so the hidden copy
+    # of an OpenUSD type made here (e.g. the SdfSpecifier inside a VtValue) never matches the one in OpenUSD, which builds
+    # with default visibility, and OpenUSD reads the value as the wrong type (prim specifiers come back as `over`).
+    # Keep types (and so their RTTI) at default visibility while functions stay hidden. The flag is cc1-only, hence -Xclang.
+    "$<$<AND:$<CXX_COMPILER_ID:AppleClang,Clang>,$<PLATFORM_ID:Darwin>>:SHELL:-Xclang -ftype-visibility=default>"
     "$<$<AND:${_gnu},${_debug}>:-g>"
     "$<$<AND:${_gnu},${_x86_64}>:-fstack-clash-protection>"
     "$<${_msvc}:/W4;/Zi;/WX;/MP;/guard:cf>"
 )
-target_link_options(usdex_sdk_build_options INTERFACE
-    "$<${_gnu}:-Wl,-z,relro;-Wl,-z,now>"
-    "$<$<AND:${_gnu},${_release}>:-Wl,-O1;-Wl,--gc-sections;-Wl,-s>"
-    "$<${_msvc}:/guard:cf>"
-)
+if(APPLE)
+    # ld64 has no RELRO/BIND_NOW, -O1 or --gc-sections, and -s is obsolete; -dead_strip is its section GC
+    target_link_options(usdex_sdk_build_options INTERFACE "$<${_release}:-Wl,-dead_strip>")
+else()
+    target_link_options(usdex_sdk_build_options INTERFACE
+        "$<${_gnu}:-Wl,-z,relro;-Wl,-z,now>"
+        "$<$<AND:${_gnu},${_release}>:-Wl,-O1;-Wl,--gc-sections;-Wl,-s>"
+        "$<${_msvc}:/guard:cf>"
+    )
+endif()
 
 if(USDEX_BUILD_PYTHON_BINDINGS)
     usdex_find_python(${USDEX_PYTHON_VERSION} Interpreter)
@@ -135,7 +152,7 @@ file(GLOB USDEX_CORE_SOURCES CONFIGURE_DEPENDS source/core/library/*.cpp)
 add_library(usdex_core SHARED ${USDEX_CORE_SOURCES})
 target_include_directories(usdex_core PUBLIC "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
 target_link_libraries(usdex_core PRIVATE usdex_build_options usdex_sdk_build_options usdex_usd_headers)
-usdex_target_link_usd(usdex_core ar arch gf kind pcp plug sdf tf usd usdGeom usdLux usdMtlx usdPhysics usdShade usdUI usdUtils vt work)
+usdex_target_link_usd(usdex_core ar arch gf kind pcp plug sdf tf ts usd usdGeom usdLux usdMtlx usdPhysics usdShade usdUI usdUtils vt work)
 
 # ---------------------------------------------------------------------------- usdex_rtx
 file(GLOB USDEX_RTX_SOURCES CONFIGURE_DEPENDS source/rtx/library/*.cpp)
@@ -184,9 +201,12 @@ if(USDEX_BUILD_TESTS)
     file(GLOB USDEX_CORE_TEST_SOURCES CONFIGURE_DEPENDS source/core/tests/doctest/*.cpp)
     add_executable(test_usdex_core ${USDEX_CORE_TEST_SOURCES})
     # bin/ -> sibling libs one dir up
-    set_target_properties(test_usdex_core PROPERTIES INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
+    set_target_properties(test_usdex_core PROPERTIES INSTALL_RPATH "${USDEX_RPATH_ORIGIN}/../${CMAKE_INSTALL_LIBDIR}")
     target_link_libraries(test_usdex_core PRIVATE usdex_build_options usdex_sdk_build_options usdex_usd_headers usdex_core)
     target_include_directories(test_usdex_core SYSTEM PRIVATE "${USDEX_CXXOPTS_INCLUDE_DIR}" "${USDEX_DOCTEST_INCLUDE_DIR}")
+    # doctest otherwise forward-declares std::ostream & operator<< itself, which mismatches libc++'s ABI-tagged
+    # declarations and leaves `operator<<(ostream&, const std::string&)` undefined at link time
+    target_compile_definitions(test_usdex_core PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
     usdex_target_link_usd(test_usdex_core arch gf sdf tf usd usdGeom usdPhysics usdUtils vt)
 endif()
 
