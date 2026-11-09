@@ -501,33 +501,43 @@ function(_usdex_import_runtime_targets)
     list(PREPEND _runtime_targets ${_usd_targets})
     list(APPEND _runtime_targets ${_materialx_runtime})
 
-    # Plugin descriptors resolve their libraries relative to themselves, so these directories keep their place beside
-    # the OpenUSD libraries: each one's contents belong in a `usd` directory next to them.
+    # OpenUSD searches two plugin directories relative to its own libraries, `usd` and `../plugin/usd` (compiled in as
+    # PXR_BUILD_LOCATION & PXR_PLUGIN_BUILD_LOCATION), so each keeps that place relative to the staged libraries
     set(_plugin_dirs)
-    foreach(_dir "${USDEX_USD_LIB_DIR}/usd" "${USDEX_USD_ROOT}/plugin/usd")
-        if(IS_DIRECTORY "${_dir}")
-            list(APPEND _plugin_dirs "${_dir}")
-        endif()
-    endforeach()
+    set(_plugin_destinations)
+    if(IS_DIRECTORY "${USDEX_USD_LIB_DIR}/usd")
+        list(APPEND _plugin_dirs "${USDEX_USD_LIB_DIR}/usd")
+        list(APPEND _plugin_destinations "usd")
+    endif()
+    if(IS_DIRECTORY "${USDEX_USD_ROOT}/plugin/usd")
+        list(APPEND _plugin_dirs "${USDEX_USD_ROOT}/plugin/usd")
+        list(APPEND _plugin_destinations "../plugin/usd")
+    endif()
 
     set_property(GLOBAL PROPERTY USDEX_USD_RUNTIME_TARGETS "${_runtime_targets}")
     set_property(GLOBAL PROPERTY USDEX_USD_PLUGIN_DIRS "${_plugin_dirs}")
+    set_property(GLOBAL PROPERTY USDEX_USD_PLUGIN_DESTINATIONS "${_plugin_destinations}")
 endfunction()
 
 if(TARGET usdex_usd_headers)
     _usdex_import_runtime_targets()
 endif()
 
-# usdex_get_usd_runtime(<targets_var> [<plugin_dirs_var>])
-# The complete OpenUSD runtime this package located, for consumers that stage or install it: every usdex::usd::*,
-# usdex::tbb (or the TBB::tbb behind it) and usdex::materialx::* target, plus the OpenUSD plugin directories. Each plugin
-# directory's contents belong in a `usd` directory beside the OpenUSD libraries, where their descriptors expect them.
+# usdex_get_usd_runtime(<targets_var> [<plugin_dirs_var> [<plugin_destinations_var>]])
+# The complete OpenUSD runtime this package located, for consumers that stage or install it: every usdex::usd::*
+# target, usdex::tbb (or the TBB::tbb behind it), and the usdex::materialx::* targets OpenUSD links, plus the OpenUSD
+# plugin directories. Each plugin directory has a matching destination relative to the directory the OpenUSD libraries
+# are staged in (`usd` and `../plugin/usd`), where OpenUSD looks for it, so each one stages on its own.
 function(usdex_get_usd_runtime targets_var)
     get_property(_targets GLOBAL PROPERTY USDEX_USD_RUNTIME_TARGETS)
     set(${targets_var} "${_targets}" PARENT_SCOPE)
     if(ARGC GREATER 1)
         get_property(_plugin_dirs GLOBAL PROPERTY USDEX_USD_PLUGIN_DIRS)
         set(${ARGV1} "${_plugin_dirs}" PARENT_SCOPE)
+    endif()
+    if(ARGC GREATER 2)
+        get_property(_plugin_destinations GLOBAL PROPERTY USDEX_USD_PLUGIN_DESTINATIONS)
+        set(${ARGV2} "${_plugin_destinations}" PARENT_SCOPE)
     endif()
 endfunction()
 
