@@ -20,7 +20,7 @@ set(_gnu "$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID
 set(_msvc "$<CXX_COMPILER_ID:MSVC>")
 set(_debug "$<CONFIG:Debug>")
 
-# Preprocessor defines (parity with premake): NDEBUG, TBB, file offsets, libstdc++ ABI, NOMINMAX.
+# Preprocessor defines: NDEBUG, TBB, file offsets, libstdc++ ABI, NOMINMAX.
 # TBB_USE_DEBUG is not one of them: it must match the oneTBB actually linked, which only usdex_target_link_usd() knows,
 # and a Debug consumer may deliberately link release OpenUSD & oneTBB. The bare DEBUG define is private to our own targets.
 target_compile_definitions(usdex_build_options INTERFACE

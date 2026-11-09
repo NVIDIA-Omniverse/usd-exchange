@@ -200,7 +200,7 @@ endmacro()
 
 # Follow a library's own symlinks (libtbb.so -> libtbb.so.12 -> libtbb.so.12.13) to the file that holds it, so staging
 # copies the payload rather than a link. Only the file's links are followed: a parent directory that is itself a link
-# (e.g. a Packman link into a machine-local cache) stays as given, since install rules record the path literally.
+# (e.g. a link into a machine-local cache) stays as given, since install rules record the path literally.
 function(_usdex_follow_library_links path out)
     set(_count 0)
     while(IS_SYMLINK "${path}")
