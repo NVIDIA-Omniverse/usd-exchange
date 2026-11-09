@@ -50,6 +50,28 @@ if(USDEX_USD_ROOT AND EXISTS "${USDEX_USD_ROOT}/include/pxr/pxr.h")
 
     message(STATUS "usdex: OpenUSD at ${USDEX_USD_ROOT} (PXR_VERSION=${PXR_VERSION}, python=${USDEX_USD_WITH_PYTHON})")
 
+    # Every Mach-O binary declares the oldest macOS it loads on (its LC_BUILD_VERSION minos). Targeting an older macOS
+    # than the OpenUSD we link (CMAKE_OSX_DEPLOYMENT_TARGET, or MACOSX_DEPLOYMENT_TARGET which initializes it) yields
+    # binaries claiming support that OpenUSD can't back, which ld64 only warns about, so refuse it here instead.
+    if(APPLE AND CMAKE_OSX_DEPLOYMENT_TARGET)
+        foreach(_name "usd_tf" "tf" "usd_usd_ms" "usd_ms")
+            if(EXISTS "${USDEX_USD_LIB_DIR}/lib${_name}.dylib")
+                # a cross-compiling toolchain may lack otool; the check is then skipped rather than failing the configure
+                find_program(USDEX_OTOOL NAMES otool llvm-otool)
+                if(NOT USDEX_OTOOL)
+                    break()
+                endif()
+                execute_process(COMMAND "${USDEX_OTOOL}" -l "${USDEX_USD_LIB_DIR}/lib${_name}.dylib" OUTPUT_VARIABLE _usd_load_commands ERROR_QUIET)
+                string(REGEX MATCH "minos ([0-9.]+)" _usd_minos "${_usd_load_commands}")
+                if(CMAKE_MATCH_1 AND CMAKE_MATCH_1 VERSION_GREATER CMAKE_OSX_DEPLOYMENT_TARGET)
+                    message(FATAL_ERROR "usdex: CMAKE_OSX_DEPLOYMENT_TARGET is ${CMAKE_OSX_DEPLOYMENT_TARGET}, but the OpenUSD at "
+                        "${USDEX_USD_ROOT} requires macOS ${CMAKE_MATCH_1}. Raise the target, or rebuild OpenUSD with it.")
+                endif()
+                break()
+            endif()
+        endforeach()
+    endif()
+
     # SYSTEM include + link search dir; rpath-link resolves USD's inter-library deps at link time
     add_library(usdex_usd_headers INTERFACE)
     target_include_directories(usdex_usd_headers SYSTEM INTERFACE "${USDEX_USD_INCLUDE_DIR}")
