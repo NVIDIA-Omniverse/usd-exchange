@@ -346,10 +346,13 @@ function(_usdex_import_runtime_targets)
         endif()
         list(APPEND _runtime_targets usdex::tbb)
     elseif(TARGET TBB::tbb)
-        # TBB::tbb is local to the directory that found it; promote it so usdex::tbb resolves from any directory
+        # TBB::tbb is local to the directory that found it, so promote it when that is this directory, letting usdex::tbb
+        # resolve from any directory. Only that directory may promote it: when a consumer found oneTBB elsewhere (e.g.
+        # in its top-level directory), usdex::tbb resolves wherever the consumer's TBB::tbb is visible.
         get_target_property(_tbb_imported TBB::tbb IMPORTED)
         get_target_property(_tbb_global TBB::tbb IMPORTED_GLOBAL)
-        if(_tbb_imported AND NOT _tbb_global)
+        get_target_property(_tbb_dir TBB::tbb SOURCE_DIR)
+        if(_tbb_imported AND NOT _tbb_global AND _tbb_dir STREQUAL CMAKE_CURRENT_SOURCE_DIR)
             set_property(TARGET TBB::tbb PROPERTY IMPORTED_GLOBAL TRUE)
         endif()
         add_library(usdex::tbb INTERFACE IMPORTED GLOBAL)
