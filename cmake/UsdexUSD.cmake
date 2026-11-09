@@ -297,9 +297,11 @@ function(_usdex_set_imported_library target config_suffix library root)
         if(NOT _count EQUAL 1)
             message(FATAL_ERROR "usdex: expected one DLL for import library '${library}', found '${_dlls}'")
         endif()
+        # the dependencies of a DLL can't be read without the MSVC tools, so callers fall back on what they know
         set_target_properties(${target} PROPERTIES
             IMPORTED_IMPLIB${config_suffix} "${library}"
             IMPORTED_LOCATION${config_suffix} "${_dlls}"
+            USDEX_LIBRARY_DEPENDENCIES NOTFOUND
         )
     else()
         _usdex_follow_library_links("${library}" "${root}" _file)
@@ -486,7 +488,8 @@ function(_usdex_import_runtime_targets)
     foreach(_target IN LISTS _usd_targets)
         get_target_property(_dependencies ${_target} USDEX_LIBRARY_DEPENDENCIES)
         set(_materialx_linked)
-        if("${_dependencies}" STREQUAL "NOTFOUND")
+        # NOTFOUND when the dependencies couldn't be read, or <var>-NOTFOUND had the property never been set
+        if(_dependencies MATCHES "NOTFOUND$")
             if(_target MATCHES "^usdex::usd::(usd_ms|usdMtlx)$")
                 foreach(_name MaterialXCore MaterialXFormat)
                     if(TARGET usdex::materialx::${_name})
