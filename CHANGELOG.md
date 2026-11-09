@@ -5,6 +5,9 @@
 ### Features
 
 - Added the `USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP` CMake option for Python interpreters that carry Python statically, defaulting to OpenUSD's own `PXR_PY_UNDEFINED_DYNAMIC_LOOKUP`
+- Added imported CMake targets for the OpenUSD runtime the package locates: `usdex::usd::<library>`, `usdex::tbb` & `usdex::materialx::<library>`, with their library files, Windows import libraries & SONAMEs
+  - `usdex_target_link_usd()` links through them, so the link closure is discoverable from the consuming target
+  - `usdex_get_usd_runtime()` returns every runtime target plus the OpenUSD plugin directories, for staging a complete runtime
 
 ### Fixes
 

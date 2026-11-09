@@ -240,6 +240,27 @@ The OpenUSD Exchange Samples provide a complete [CMake project](https://github.c
 
 `usdex::core` / `usdex::rtx` propagate the OpenUSD include paths and the C++ compatibility settings (language standard, ABI, and platform defines) required to compile against the SDK's public headers. Only call `usdex_target_link_usd(my_app <modules...>)` for the OpenUSD modules your own code calls directly (e.g. `arch gf sdf tf usd usdGeom`). The SDK's build-time hygiene (strict warnings, hidden visibility) is *not* imposed on your project.
 
+The package also provides the OpenUSD runtime it located as imported targets, so a project that stages or installs that runtime does not have to find each library again:
+
+- `usdex::usd::<library>` for every OpenUSD library, such as `usdex::usd::tf`, or `usdex::usd::usd_ms` for a monolithic build
+- `usdex::tbb` for oneTBB, with a Debug location when the debug library is present
+- `usdex::materialx::<library>` for every MaterialX library, such as `usdex::materialx::MaterialXCore`
+
+Each target records the library's file (`IMPORTED_LOCATION`), its import library on Windows (`IMPORTED_IMPLIB`), and the name the loader knows it by elsewhere (`IMPORTED_SONAME`), so generator expressions such as `$<TARGET_FILE:usdex::usd::tf>` and `$<TARGET_SONAME_FILE_NAME:usdex::tbb>` work. `usdex_target_link_usd` links through these targets. Every OpenUSD target carries `usdex::tbb`, and `usdex::usd::usd_ms` also carries the MaterialX libraries it loads.
+
+`usdex_get_usd_runtime(<targets> [<plugin-dirs>])` returns every one of these targets and the OpenUSD plugin directories. The libraries named by plugin descriptors are included, even when nothing links them. Each plugin directory's contents belong in a `usd` directory beside the OpenUSD libraries, where the descriptors expect them:
+
+```cmake
+usdex_get_usd_runtime(usd_runtime usd_plugin_dirs)
+install(IMPORTED_RUNTIME_ARTIFACTS usdex::core ${usd_runtime} LIBRARY DESTINATION lib RUNTIME DESTINATION bin)
+foreach(dir IN LISTS usd_plugin_dirs)
+    # beside the OpenUSD libraries: lib/usd on Linux & macOS, bin/usd on Windows
+    install(DIRECTORY "${dir}/" DESTINATION lib/usd)
+endforeach()
+```
+
+The runtime covers OpenUSD, oneTBB, and MaterialX. Python comes from the application, and the optional dependencies of OpenUSD's imaging libraries, such as OpenSubdiv, are not included.
+
 ```{eval-rst}
 .. note::
   Besides your USD distro, the default build enables the Python bindings and so needs Python (with development headers/libs) and pybind11. Provide pybind11 the same way you point the build at OpenUSD: pass ``-DUSDEX_PYBIND11_INCLUDE_DIR`` or add it to ``CMAKE_PREFIX_PATH``. Set ``-DUSDEX_PYTHON_VERSION`` to match your USD distro's Python (e.g. ``3.11``), or ``-DUSDEX_BUILD_PYTHON_BINDINGS=OFF`` to build without them. Note that a Python-enabled USD distro still requires Python either way, because its public headers include ``Python.h``; only pybind11 becomes unnecessary. The modules install to the interpreter's site-packages layout under your install prefix; override that with ``-DUSDEX_INSTALL_PYTHONDIR``, which accepts a path relative to the prefix or an absolute one. The C++ test suite is opt-in via ``-DUSDEX_BUILD_TESTS=ON``, as it additionally requires cxxopts and doctest, supplied via ``-DUSDEX_CXXOPTS_INCLUDE_DIR`` / ``-DUSDEX_DOCTEST_INCLUDE_DIR``.
