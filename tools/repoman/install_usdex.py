@@ -256,6 +256,11 @@ def __install(
     usd_path = f"{targetDepsDir}/usd/{buildConfig}"
     tbb_path = f"{targetDepsDir}/tbb/{buildConfig}"
     materialx_path = f"{targetDepsDir}/materialx/{buildConfig}"
+    # OpenUSD 26.08 moved its python modules from lib/python to the standard site-packages directory
+    usd_python_path = f"{usd_path}/lib/python"
+    for candidate in (f"{usd_path}/lib/python{python_ver}/site-packages", f"{usd_path}/Lib/site-packages"):
+        if not os.path.exists(usd_python_path) and os.path.exists(candidate):
+            usd_python_path = candidate
 
     # Acquire the asset validator from PyPI. It is a pure-python wheel, so a single install into the staging dir
     # provides the module that is assembled into the install tree below (covers both in-repo and standalone installs).
@@ -417,6 +422,7 @@ def __install(
             [
                 [tbb_path + "/lib/${lib_prefix}" + "tbb_debug" + "${lib_ext}*", libInstallDir],
                 [tbb_path + "/bin/${lib_prefix}" + "tbb12_debug" + "${lib_ext}*", libInstallDir],  # windows
+                [tbb_path + "/lib/${lib_prefix}" + "tbb_debug.*" + "${lib_ext}", libInstallDir],  # macos
             ]
         )
     else:
@@ -424,6 +430,7 @@ def __install(
             [
                 [tbb_path + "/lib/${lib_prefix}" + "tbb" + "${lib_ext}*", libInstallDir],
                 [tbb_path + "/bin/${lib_prefix}" + "tbb12" + "${lib_ext}*", libInstallDir],  # windows
+                [tbb_path + "/lib/${lib_prefix}" + "tbb.*" + "${lib_ext}", libInstallDir],  # macos
             ]
         )
 
@@ -510,11 +517,11 @@ def __install(
         for extra in extraPlugins:
             if not any([f"_{extra}" == x[1] for x in usdModules]):
                 extraPascalCase = f"{extra[0].upper()}{extra[1:]}"
-                if os.path.exists(f"{usd_path}/lib/python/pxr/{extraPascalCase}"):
+                if os.path.exists(f"{usd_python_path}/pxr/{extraPascalCase}"):
                     usdModules.append((f"pxr/{extraPascalCase}", f"_{extra}"))
 
         for moduleNamespace, libPrefix in usdModules:
-            __installPythonModule(prebuild_dict["copy"], f"{usd_path}/lib/python", moduleNamespace, libPrefix)
+            __installPythonModule(prebuild_dict["copy"], usd_python_path, moduleNamespace, libPrefix)
 
     omni.repo.man.fileutils.ERROR_IF_NOT_EXIST = True
     omni.repo.man.fileutils.copy_and_link_using_dict(prebuild_dict, filters, mapping)
