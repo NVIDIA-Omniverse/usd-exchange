@@ -47,7 +47,7 @@ TEST_CASE("createStage identifier")
         stage = usdex::core::createStage(identifier, defaultPrimName, upAxis, linearUnits, authoringMetadata);
     }
     CHECK(stage == nullptr);
-    CHECK(SdfLayer::Find(identifier) == nullptr);
+    CHECK(!SdfLayer::Find(identifier));
 
     // unsupported identifier
     usdex::test::ScopedTmpDir tmpDir;
@@ -57,7 +57,7 @@ TEST_CASE("createStage identifier")
         stage = usdex::core::createStage(identifier, defaultPrimName, upAxis, linearUnits, authoringMetadata);
     }
     CHECK(stage == nullptr);
-    CHECK(SdfLayer::Find(identifier) == nullptr);
+    CHECK(!SdfLayer::Find(identifier));
 
     // valid usda
     identifier = TfStringPrintf("%s/%s", tmpDir.getPath(), "test.usda");
@@ -102,7 +102,7 @@ TEST_CASE("createStage defaultPrim")
         stage = usdex::core::createStage(identifier, defaultPrimName, upAxis, linearUnits, authoringMetadata);
     }
     CHECK(stage == nullptr);
-    CHECK(SdfLayer::Find(identifier) == nullptr);
+    CHECK(!SdfLayer::Find(identifier));
 
     // valid default prim name
     defaultPrimName = "root";
@@ -132,7 +132,7 @@ TEST_CASE("createStage upAxis")
         stage = usdex::core::createStage(identifier, defaultPrimName, {}, linearUnits, authoringMetadata);
     }
     CHECK(stage == nullptr);
-    CHECK(SdfLayer::Find(identifier) == nullptr);
+    CHECK(!SdfLayer::Find(identifier));
 
     // a non-axis token is not valid
     {
@@ -140,7 +140,7 @@ TEST_CASE("createStage upAxis")
         stage = usdex::core::createStage(identifier, defaultPrimName, UsdGeomTokens->none, linearUnits, authoringMetadata);
     }
     CHECK(stage == nullptr);
-    CHECK(SdfLayer::Find(identifier) == nullptr);
+    CHECK(!SdfLayer::Find(identifier));
 
     // x is an invalid axis
     {
@@ -148,7 +148,7 @@ TEST_CASE("createStage upAxis")
         stage = usdex::core::createStage(identifier, defaultPrimName, UsdGeomTokens->x, linearUnits, authoringMetadata);
     }
     CHECK(stage == nullptr);
-    CHECK(SdfLayer::Find(identifier) == nullptr);
+    CHECK(!SdfLayer::Find(identifier));
 
     // z is a valid axis
     stage = usdex::core::createStage(identifier, defaultPrimName, UsdGeomTokens->z, linearUnits, authoringMetadata);
@@ -192,7 +192,7 @@ TEST_CASE("createStage linearUnits")
         stage = usdex::core::createStage(identifier, defaultPrimName, upAxis, 0.0, authoringMetadata);
     }
     CHECK(stage == nullptr);
-    CHECK(SdfLayer::Find(identifier) == nullptr);
+    CHECK(!SdfLayer::Find(identifier));
 
     // negative units are invalid
     {
@@ -200,7 +200,7 @@ TEST_CASE("createStage linearUnits")
         stage = usdex::core::createStage(identifier, defaultPrimName, upAxis, -1.0, authoringMetadata);
     }
     CHECK(stage == nullptr);
-    CHECK(SdfLayer::Find(identifier) == nullptr);
+    CHECK(!SdfLayer::Find(identifier));
 
     // valid units
     stage = usdex::core::createStage(identifier, defaultPrimName, upAxis, UsdGeomLinearUnits::nanometers, authoringMetadata);
@@ -231,7 +231,7 @@ TEST_CASE("createStage massUnits")
         stage = usdex::core::createStage(identifier, defaultPrimName, upAxis, linearUnits, 0.0, authoringMetadata);
     }
     CHECK(stage == nullptr);
-    CHECK(SdfLayer::Find(identifier) == nullptr);
+    CHECK(!SdfLayer::Find(identifier));
 
     // negative mass units
     {
@@ -239,7 +239,7 @@ TEST_CASE("createStage massUnits")
         stage = usdex::core::createStage(identifier, defaultPrimName, upAxis, linearUnits, -1.0, authoringMetadata);
     }
     CHECK(stage == nullptr);
-    CHECK(SdfLayer::Find(identifier) == nullptr);
+    CHECK(!SdfLayer::Find(identifier));
 
     // valid mass units (kilograms)
     stage = usdex::core::createStage(identifier, defaultPrimName, upAxis, linearUnits, UsdPhysicsMassUnits::kilograms, authoringMetadata);
