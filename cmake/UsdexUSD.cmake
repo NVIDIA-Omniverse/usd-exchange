@@ -153,6 +153,7 @@ macro(usdex_find_python version)
         # consumer code must not be steered at our Python
         unset(_usdex_had_python_root)
         unset(_usdex_had_python_strategy)
+        set(_usdex_python_components Development ${ARGN})
         if(DEFINED Python3_ROOT_DIR)
             set(_usdex_had_python_root "${Python3_ROOT_DIR}")
         endif()
@@ -166,12 +167,21 @@ macro(usdex_find_python version)
             if(NOT DEFINED Python3_FIND_STRATEGY)
                 set(Python3_FIND_STRATEGY LOCATION)
             endif()
+        elseif(NOT DEFINED Python3_EXECUTABLE AND DEFINED Python_EXECUTABLE
+            AND ("${version}" STREQUAL "" OR "${version}" STREQUAL "0"
+                OR "${Python_VERSION_MAJOR}.${Python_VERSION_MINOR}" STREQUAL "${version}"))
+            # a caller that found Python through FindPython (Python::Python) already chose its interpreter, so find
+            # that one rather than whichever FindPython3 would pick. FindPython3 locates the development files from
+            # a given interpreter only when the Interpreter component is requested too.
+            set(Python3_EXECUTABLE "${Python_EXECUTABLE}")
+            list(APPEND _usdex_python_components Interpreter)
         endif()
 
+        list(REMOVE_DUPLICATES _usdex_python_components)
         if("${version}" STREQUAL "" OR "${version}" STREQUAL "0")
-            find_package(Python3 REQUIRED COMPONENTS Development ${ARGN})
+            find_package(Python3 REQUIRED COMPONENTS ${_usdex_python_components})
         else()
-            find_package(Python3 ${version} EXACT REQUIRED COMPONENTS Development ${ARGN})
+            find_package(Python3 ${version} EXACT REQUIRED COMPONENTS ${_usdex_python_components})
         endif()
 
         if(DEFINED _usdex_had_python_root)
@@ -186,8 +196,375 @@ macro(usdex_find_python version)
         endif()
         unset(_usdex_had_python_root)
         unset(_usdex_had_python_strategy)
+        unset(_usdex_python_components)
     endif()
 endmacro()
+
+# ---------------------------------------------------------------------------- imported runtime targets
+# The OpenUSD, oneTBB and MaterialX packages ship binaries without CMake exports, so consumers that stage or install
+# the runtime would otherwise re-derive every library, its SONAME, and its Windows DLL. These IMPORTED GLOBAL targets
+# record what this package located:
+#   usdex::usd::<name>         every OpenUSD library (e.g. usdex::usd::tf; usdex::usd::usd_ms for a monolithic build)
+#   usdex::tbb                 oneTBB, with a Debug location when the debug library is present
+#   usdex::materialx::<name>   every MaterialX library (e.g. usdex::materialx::MaterialXCore)
+# usdex_get_usd_runtime() returns those the runtime loads plus the OpenUSD plugin directories.
+
+# Follow a library's own symlinks (libtbb.so -> libtbb.so.12 -> libtbb.so.12.13) to the file that holds it, so staging
+# copies the payload rather than a link. Only the file's links are followed: a package `root` that is itself a link
+# (e.g. a link into a machine-local cache) stays as given, since install rules record the path literally. For the same
+# reason a library link must not leave its root, or the recorded location would be a machine-local path.
+function(_usdex_follow_library_links path root out)
+    get_filename_component(root "${root}" ABSOLUTE)
+    set(_library "${path}")
+    set(_count 0)
+    while(IS_SYMLINK "${path}")
+        file(READ_SYMLINK "${path}" _link)
+        get_filename_component(_dir "${path}" DIRECTORY)
+        cmake_path(ABSOLUTE_PATH _link BASE_DIRECTORY "${_dir}" NORMALIZE OUTPUT_VARIABLE path)
+        cmake_path(IS_PREFIX root "${path}" NORMALIZE _in_root)
+        math(EXPR _count "${_count} + 1")
+        if(NOT _in_root OR _count GREATER 8)
+            message(FATAL_ERROR "usdex: library ${_library} must resolve within ${root} through at most 8 links, but reached ${path}")
+        endif()
+    endwhile()
+    set(${out} "${path}" PARENT_SCOPE)
+endfunction()
+
+# The name the dynamic loader knows a library by, the ELF SONAME (libtbb.so.12) or the Mach-O install name
+# (@rpath/libtbb.12.dylib), and the names of the libraries it loads (its NEEDED entries or LC_LOAD_DYLIB commands).
+# Without the binary tools the name falls back to the file name and the dependencies to NOTFOUND.
+function(_usdex_read_library_names library soname_out dependencies_out)
+    get_filename_component(_name "${library}" NAME)
+    set(_soname "")
+    set(_dependencies NOTFOUND)
+    if(APPLE)
+        find_program(USDEX_OTOOL NAMES otool llvm-otool)
+        if(USDEX_OTOOL)
+            execute_process(COMMAND "${USDEX_OTOOL}" -D "${library}" OUTPUT_VARIABLE _out ERROR_QUIET)
+            # the first line repeats the path; the install name follows
+            if(_out MATCHES "\n([^\n]+)")
+                string(STRIP "${CMAKE_MATCH_1}" _soname)
+            endif()
+            execute_process(COMMAND "${USDEX_OTOOL}" -L "${library}" OUTPUT_VARIABLE _out ERROR_QUIET)
+            string(REGEX MATCHALL "\n[ \t]+[^ \t\n]+ \\(compatibility" _lines "${_out}")
+            set(_dependencies)
+            foreach(_line IN LISTS _lines)
+                string(REGEX REPLACE "^\n[ \t]+([^ \t\n]+) \\(compatibility$" "\\1" _line "${_line}")
+                list(APPEND _dependencies "${_line}")
+            endforeach()
+        endif()
+        if(NOT _soname)
+            set(_soname "@rpath/${_name}")
+        endif()
+    else()
+        if(CMAKE_READELF)
+            set(USDEX_READELF "${CMAKE_READELF}")
+        else()
+            find_program(USDEX_READELF NAMES readelf llvm-readelf)
+        endif()
+        if(USDEX_READELF)
+            execute_process(COMMAND "${USDEX_READELF}" -d "${library}" OUTPUT_VARIABLE _out ERROR_QUIET)
+            if(_out MATCHES "\\(SONAME\\)[^\n]*\\[([^]\n]+)\\]")
+                set(_soname "${CMAKE_MATCH_1}")
+            endif()
+            string(REGEX MATCHALL "\\(NEEDED\\)[^\n]*\\[[^]\n]+\\]" _lines "${_out}")
+            set(_dependencies)
+            foreach(_line IN LISTS _lines)
+                string(REGEX REPLACE "^.*\\[([^]\n]+)\\]$" "\\1" _line "${_line}")
+                list(APPEND _dependencies "${_line}")
+            endforeach()
+        endif()
+        if(NOT _soname)
+            set(_soname "${_name}")
+        endif()
+    endif()
+    set(${soname_out} "${_soname}" PARENT_SCOPE)
+    set(${dependencies_out} "${_dependencies}" PARENT_SCOPE)
+endfunction()
+
+# Set the IMPORTED_* location properties of `target` for one configuration suffix ("" or "_DEBUG"). `library` is the
+# file the linker consumes: the import library on Windows, the shared library elsewhere. `root` is its package root.
+function(_usdex_set_imported_library target config_suffix library root)
+    if(WIN32)
+        # the DLL sits beside or in ../bin from its import library, and may carry a version its import library lacks
+        # (MaterialXCore-1.39.5.dll beside MaterialXCore.lib)
+        get_filename_component(_stem "${library}" NAME_WE)
+        get_filename_component(_dir "${library}" DIRECTORY)
+        get_filename_component(_root "${_dir}" DIRECTORY)
+        file(GLOB _dlls "${_dir}/${_stem}.dll" "${_dir}/${_stem}-*.dll" "${_root}/bin/${_stem}.dll" "${_root}/bin/${_stem}-*.dll")
+        list(REMOVE_DUPLICATES _dlls)
+        list(LENGTH _dlls _count)
+        if(NOT _count EQUAL 1)
+            message(FATAL_ERROR "usdex: expected one DLL for import library '${library}', found '${_dlls}'")
+        endif()
+        # the dependencies of a DLL can't be read without the MSVC tools, so callers fall back on what they know
+        set_target_properties(${target} PROPERTIES
+            IMPORTED_IMPLIB${config_suffix} "${library}"
+            IMPORTED_LOCATION${config_suffix} "${_dlls}"
+            USDEX_LIBRARY_DEPENDENCIES NOTFOUND
+        )
+    else()
+        _usdex_follow_library_links("${library}" "${root}" _file)
+        _usdex_read_library_names("${_file}" _soname _dependencies)
+        set_target_properties(${target} PROPERTIES
+            IMPORTED_LOCATION${config_suffix} "${_file}"
+            IMPORTED_SONAME${config_suffix} "${_soname}"
+            USDEX_LIBRARY_DEPENDENCIES "${_dependencies}"
+        )
+    endif()
+endfunction()
+
+# The link-time names of the libraries in `dir` matching `regex` (applied to the stem after the platform prefix), as a
+# list of full paths. Versioned links (libMaterialXCore.1.dylib, libtbb.so.12) are excluded: each library appears once.
+function(_usdex_glob_libraries dir regex out)
+    if(WIN32)
+        set(_prefix "")
+        set(_suffix "${CMAKE_IMPORT_LIBRARY_SUFFIX}")
+    else()
+        set(_prefix "${CMAKE_SHARED_LIBRARY_PREFIX}")
+        set(_suffix "${CMAKE_SHARED_LIBRARY_SUFFIX}")
+    endif()
+    file(GLOB _candidates "${dir}/${_prefix}*${_suffix}")
+    set(_libraries)
+    foreach(_candidate IN LISTS _candidates)
+        get_filename_component(_file "${_candidate}" NAME)
+        string(LENGTH "${_prefix}" _prefix_length)
+        string(LENGTH "${_suffix}" _suffix_length)
+        string(LENGTH "${_file}" _file_length)
+        math(EXPR _stem_length "${_file_length} - ${_prefix_length} - ${_suffix_length}")
+        if(_stem_length LESS_EQUAL 0)
+            continue()
+        endif()
+        string(SUBSTRING "${_file}" ${_prefix_length} ${_stem_length} _stem)
+        if(_stem MATCHES "${regex}" AND NOT IS_DIRECTORY "${_candidate}")
+            list(APPEND _libraries "${_candidate}")
+        endif()
+    endforeach()
+    set(${out} "${_libraries}" PARENT_SCOPE)
+endfunction()
+
+function(_usdex_import_runtime_targets)
+    if(WIN32)
+        set(_prefix "")
+        set(_suffix "${CMAKE_IMPORT_LIBRARY_SUFFIX}")
+    else()
+        set(_prefix "${CMAKE_SHARED_LIBRARY_PREFIX}")
+        set(_suffix "${CMAKE_SHARED_LIBRARY_SUFFIX}")
+    endif()
+    set(_runtime_targets)
+
+    # oneTBB: the separate package (release and/or debug), else the TBB::tbb a find_package(TBB) provided
+    if(USDEX_TBB_ROOT)
+        if(WIN32)
+            set(_release_names tbb12)
+            set(_debug_names tbb12_debug)
+        else()
+            set(_release_names tbb)
+            set(_debug_names tbb_debug)
+        endif()
+        find_library(USDEX_USDLIB_tbb_RELEASE NAMES ${_release_names} PATHS "${USDEX_TBB_ROOT}/lib" NO_DEFAULT_PATH)
+        find_library(USDEX_USDLIB_tbb_DEBUG NAMES ${_debug_names} PATHS "${USDEX_TBB_ROOT}/lib" NO_DEFAULT_PATH)
+        if(NOT USDEX_USDLIB_tbb_RELEASE AND NOT USDEX_USDLIB_tbb_DEBUG)
+            message(FATAL_ERROR "oneTBB library not found in '${USDEX_TBB_ROOT}/lib'")
+        endif()
+        add_library(usdex::tbb SHARED IMPORTED GLOBAL)
+        set_target_properties(usdex::tbb PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${USDEX_TBB_ROOT}/include")
+        # oneTBB's headers must agree with the library linked, so TBB_USE_DEBUG follows it: 1 where the debug library
+        # is linked and 0 where the release one is, including a Debug build that deliberately links release oneTBB
+        # (e.g. a module sharing the release wheel's OpenUSD), where oneTBB would otherwise derive 1 from _DEBUG
+        if(USDEX_USDLIB_tbb_RELEASE)
+            _usdex_set_imported_library(usdex::tbb "" "${USDEX_USDLIB_tbb_RELEASE}" "${USDEX_TBB_ROOT}")
+            if(USDEX_USDLIB_tbb_DEBUG)
+                _usdex_set_imported_library(usdex::tbb "_DEBUG" "${USDEX_USDLIB_tbb_DEBUG}" "${USDEX_TBB_ROOT}")
+                set(_tbb_use_debug "$<IF:$<CONFIG:Debug>,TBB_USE_DEBUG=1,TBB_USE_DEBUG=0>")
+            else()
+                set(_tbb_use_debug "TBB_USE_DEBUG=0")
+            endif()
+        else()
+            # a debug-only package serves every configuration, as linking it did before these targets existed
+            _usdex_set_imported_library(usdex::tbb "" "${USDEX_USDLIB_tbb_DEBUG}" "${USDEX_TBB_ROOT}")
+            set(_tbb_use_debug "TBB_USE_DEBUG=1")
+        endif()
+        set_property(TARGET usdex::tbb PROPERTY INTERFACE_COMPILE_DEFINITIONS "${_tbb_use_debug}")
+        list(APPEND _runtime_targets usdex::tbb)
+    elseif(TARGET TBB::tbb)
+        # TBB::tbb is local to the directory that found it, so promote it when that is this directory, letting usdex::tbb
+        # resolve from any directory. Only that directory may promote it: when a consumer found oneTBB elsewhere (e.g.
+        # in its top-level directory), usdex::tbb resolves wherever the consumer's TBB::tbb is visible.
+        get_target_property(_tbb_imported TBB::tbb IMPORTED)
+        get_target_property(_tbb_global TBB::tbb IMPORTED_GLOBAL)
+        get_target_property(_tbb_dir TBB::tbb SOURCE_DIR)
+        if(_tbb_imported AND NOT _tbb_global AND _tbb_dir STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+            set_property(TARGET TBB::tbb PROPERTY IMPORTED_GLOBAL TRUE)
+        endif()
+        # TBB::tbb carries its own TBB_USE_DEBUG
+        add_library(usdex::tbb INTERFACE IMPORTED GLOBAL)
+        set_property(TARGET usdex::tbb PROPERTY INTERFACE_LINK_LIBRARIES TBB::tbb)
+        list(APPEND _runtime_targets TBB::tbb)
+    endif()
+    # usdex::tbb links its import library explicitly, so oneTBB's `#pragma comment(lib, ...)` auto-link could only be
+    # redundant, or wrong when it names tbb12_debug.lib for a build that links release oneTBB
+    if(WIN32 AND TARGET usdex::tbb)
+        set_property(TARGET usdex::tbb APPEND PROPERTY INTERFACE_COMPILE_DEFINITIONS __TBB_NO_IMPLICIT_LINKAGE=1)
+    endif()
+
+    # MaterialX: the separate package, else the OpenUSD install it was built into (e.g. by build_usd.py)
+    set(_materialx_targets)
+    if(USDEX_MATERIALX_ROOT)
+        set(_materialx_root "${USDEX_MATERIALX_ROOT}")
+        set(_materialx_lib_dir "${USDEX_MATERIALX_ROOT}/lib")
+    else()
+        set(_materialx_root "${USDEX_USD_ROOT}")
+        set(_materialx_lib_dir "${USDEX_USD_LIB_DIR}")
+    endif()
+    _usdex_glob_libraries("${_materialx_lib_dir}" "^MaterialX[A-Za-z0-9]*$" _materialx_libraries)
+    foreach(_library IN LISTS _materialx_libraries)
+        get_filename_component(_name "${_library}" NAME_WE)
+        string(LENGTH "${_prefix}" _prefix_length)
+        string(SUBSTRING "${_name}" ${_prefix_length} -1 _name)
+        add_library(usdex::materialx::${_name} SHARED IMPORTED GLOBAL)
+        _usdex_set_imported_library(usdex::materialx::${_name} "" "${_library}" "${_materialx_root}")
+        list(APPEND _materialx_targets usdex::materialx::${_name})
+    endforeach()
+
+    # OpenUSD: every library, since plugin descriptors name libraries beyond those any target links
+    set(_usd_targets)
+    if(USDEX_USD_MONOLITHIC)
+        find_library(USDEX_USDLIB_ms NAMES "usd_usd_ms" "usd_ms" PATHS "${USDEX_USD_LIB_DIR}" NO_DEFAULT_PATH)
+        if(NOT USDEX_USDLIB_ms)
+            message(FATAL_ERROR "monolithic OpenUSD library (usd_usd_ms/usd_ms) not found in ${USDEX_USD_LIB_DIR}")
+        endif()
+        add_library(usdex::usd::usd_ms SHARED IMPORTED GLOBAL)
+        _usdex_set_imported_library(usdex::usd::usd_ms "" "${USDEX_USDLIB_ms}" "${USDEX_USD_ROOT}")
+        list(APPEND _usd_targets usdex::usd::usd_ms)
+    else()
+        # libraries are normally prefixed (libusd_tf.so); an unprefixed build is identified by its include directories
+        _usdex_glob_libraries("${USDEX_USD_LIB_DIR}" "^usd_[A-Za-z0-9_]+$" _usd_libraries)
+        set(_usd_prefixed ON)
+        if(NOT _usd_libraries)
+            set(_usd_prefixed OFF)
+            file(GLOB _include_dirs LIST_DIRECTORIES true "${USDEX_USD_INCLUDE_DIR}/pxr/*/*")
+            foreach(_include_dir IN LISTS _include_dirs ITEMS python)
+                get_filename_component(_name "${_include_dir}" NAME)
+                if(EXISTS "${USDEX_USD_LIB_DIR}/${_prefix}${_name}${_suffix}")
+                    list(APPEND _usd_libraries "${USDEX_USD_LIB_DIR}/${_prefix}${_name}${_suffix}")
+                endif()
+            endforeach()
+        endif()
+        foreach(_library IN LISTS _usd_libraries)
+            get_filename_component(_name "${_library}" NAME_WE)
+            string(LENGTH "${_prefix}" _prefix_length)
+            string(SUBSTRING "${_name}" ${_prefix_length} -1 _name)
+            if(_usd_prefixed)
+                string(SUBSTRING "${_name}" 4 -1 _name)
+            endif()
+            add_library(usdex::usd::${_name} SHARED IMPORTED GLOBAL)
+            _usdex_set_imported_library(usdex::usd::${_name} "" "${_library}" "${USDEX_USD_ROOT}")
+            list(APPEND _usd_targets usdex::usd::${_name})
+        endforeach()
+    endif()
+    if(NOT _usd_targets)
+        message(FATAL_ERROR "usdex: no OpenUSD libraries found in ${USDEX_USD_LIB_DIR}")
+    endif()
+
+    # OpenUSD's public headers inline TBB, so anything linking OpenUSD links TBB too
+    foreach(_target IN LISTS _usd_targets)
+        set_target_properties(${_target} PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${USDEX_USD_INCLUDE_DIR}")
+        if(TARGET usdex::tbb)
+            set_property(TARGET ${_target} APPEND PROPERTY INTERFACE_LINK_LIBRARIES usdex::tbb)
+        endif()
+    endforeach()
+
+    # Each OpenUSD library carries the MaterialX libraries it loads (e.g. usdMtlx, or usd_ms, which loads them although
+    # nothing that links it does), so link closures reach them. Only those belong to the runtime: the others, some of
+    # which pull in GL and X11, stay available as targets. Without the binary tools to read the dependencies (Windows),
+    # the libraries that always need MaterialX carry its core and format libraries.
+    set(_materialx_sonames)
+    foreach(_target IN LISTS _materialx_targets)
+        get_target_property(_soname ${_target} IMPORTED_SONAME)
+        list(APPEND _materialx_sonames "${_soname}")
+    endforeach()
+    set(_materialx_runtime)
+    foreach(_target IN LISTS _usd_targets)
+        get_target_property(_dependencies ${_target} USDEX_LIBRARY_DEPENDENCIES)
+        set(_materialx_linked)
+        # NOTFOUND when the dependencies couldn't be read, or <var>-NOTFOUND had the property never been set
+        if(_dependencies MATCHES "NOTFOUND$")
+            if(_target MATCHES "^usdex::usd::(usd_ms|usdMtlx)$")
+                foreach(_name MaterialXCore MaterialXFormat)
+                    if(TARGET usdex::materialx::${_name})
+                        list(APPEND _materialx_linked usdex::materialx::${_name})
+                    endif()
+                endforeach()
+            endif()
+        else()
+            foreach(_dependency IN LISTS _dependencies)
+                list(FIND _materialx_sonames "${_dependency}" _index)
+                if(_index GREATER -1)
+                    list(GET _materialx_targets ${_index} _materialx_target)
+                    list(APPEND _materialx_linked ${_materialx_target})
+                endif()
+            endforeach()
+        endif()
+        if(_materialx_linked)
+            set_property(TARGET ${_target} APPEND PROPERTY INTERFACE_LINK_LIBRARIES ${_materialx_linked})
+            list(APPEND _materialx_runtime ${_materialx_linked})
+        endif()
+    endforeach()
+    list(REMOVE_DUPLICATES _materialx_runtime)
+    list(PREPEND _runtime_targets ${_usd_targets})
+    list(APPEND _runtime_targets ${_materialx_runtime})
+
+    # OpenUSD searches two plugin directories relative to the library its plug code loads from, `usd` and
+    # `../plugin/usd` (compiled in as PXR_BUILD_LOCATION & PXR_PLUGIN_BUILD_LOCATION), so each keeps that place relative
+    # to the staged libraries. That is the runtime library's directory, not the import library's: on Windows the DLLs
+    # may sit in bin/ beside their own `usd` directory while the import libraries stay in lib/.
+    if(TARGET usdex::usd::usd_ms)
+        set(_usd_plug usdex::usd::usd_ms)
+    elseif(TARGET usdex::usd::plug)
+        set(_usd_plug usdex::usd::plug)
+    endif()
+    set(_usd_runtime_dir "${USDEX_USD_LIB_DIR}")
+    if(_usd_plug)
+        get_target_property(_usd_plug_file ${_usd_plug} IMPORTED_LOCATION)
+        get_filename_component(_usd_runtime_dir "${_usd_plug_file}" DIRECTORY)
+    endif()
+    set(_plugin_dirs)
+    set(_plugin_destinations)
+    foreach(_destination "usd" "../plugin/usd")
+        get_filename_component(_dir "${_usd_runtime_dir}/${_destination}" ABSOLUTE)
+        if(IS_DIRECTORY "${_dir}")
+            list(APPEND _plugin_dirs "${_dir}")
+            list(APPEND _plugin_destinations "${_destination}")
+        endif()
+    endforeach()
+
+    set_property(GLOBAL PROPERTY USDEX_USD_RUNTIME_TARGETS "${_runtime_targets}")
+    set_property(GLOBAL PROPERTY USDEX_USD_PLUGIN_DIRS "${_plugin_dirs}")
+    set_property(GLOBAL PROPERTY USDEX_USD_PLUGIN_DESTINATIONS "${_plugin_destinations}")
+endfunction()
+
+if(TARGET usdex_usd_headers)
+    _usdex_import_runtime_targets()
+endif()
+
+# usdex_get_usd_runtime(<targets_var> [<plugin_dirs_var> [<plugin_destinations_var>]])
+# The complete OpenUSD runtime this package located, for consumers that stage or install it: every usdex::usd::*
+# target, usdex::tbb (or the TBB::tbb behind it), and the usdex::materialx::* targets OpenUSD links, plus the OpenUSD
+# plugin directories. Each plugin directory has a matching destination relative to the directory the OpenUSD runtime
+# libraries are staged in (`usd` and `../plugin/usd`), where OpenUSD looks for it, so each one stages on its own.
+function(usdex_get_usd_runtime targets_var)
+    get_property(_targets GLOBAL PROPERTY USDEX_USD_RUNTIME_TARGETS)
+    set(${targets_var} "${_targets}" PARENT_SCOPE)
+    if(ARGC GREATER 1)
+        get_property(_plugin_dirs GLOBAL PROPERTY USDEX_USD_PLUGIN_DIRS)
+        set(${ARGV1} "${_plugin_dirs}" PARENT_SCOPE)
+    endif()
+    if(ARGC GREATER 2)
+        get_property(_plugin_destinations GLOBAL PROPERTY USDEX_USD_PLUGIN_DESTINATIONS)
+        set(${ARGV2} "${_plugin_destinations}" PARENT_SCOPE)
+    endif()
+endfunction()
 
 # Link the named OpenUSD libraries into `target` (handles `usd_`-prefixed and unprefixed names). Monolithic
 # builds ignore the names and link the single usd_ms. A Python-enabled OpenUSD additionally requires the Python
@@ -196,45 +573,23 @@ function(usdex_target_link_usd target)
     if(NOT TARGET usdex_usd_headers)
         message(FATAL_ERROR "usdex_target_link_usd(${target}) needs OpenUSD: set -DUSDEX_USD_ROOT=<usd-install> or add it to CMAKE_PREFIX_PATH.")
     endif()
+    # link through the imported targets so the closure (TBB, and MaterialX for usd_ms) is discoverable from `target`
     if(USDEX_USD_MONOLITHIC)
-        # libusd_usd_ms.so (prefixed) or stock libusd_ms.so
-        find_library(USDEX_USDLIB_ms NAMES "usd_usd_ms" "usd_ms" PATHS "${USDEX_USD_LIB_DIR}" NO_DEFAULT_PATH)
-        if(NOT USDEX_USDLIB_ms)
-            message(FATAL_ERROR "monolithic OpenUSD library (usd_usd_ms/usd_ms) not found in ${USDEX_USD_LIB_DIR}")
-        endif()
-        target_link_libraries(${target} PRIVATE "${USDEX_USDLIB_ms}")
+        target_link_libraries(${target} PRIVATE usdex::usd::usd_ms)
     else()
         foreach(_name ${ARGN})
-            set(_var "USDEX_USDLIB_${_name}")
-            find_library(${_var} NAMES "usd_${_name}" "${_name}" PATHS "${USDEX_USD_LIB_DIR}" NO_DEFAULT_PATH)
-            if(NOT ${_var})
+            if(NOT TARGET usdex::usd::${_name})
                 message(FATAL_ERROR "OpenUSD library '${_name}' (usd_${_name}/${_name}) not found in ${USDEX_USD_LIB_DIR}")
             endif()
-            target_link_libraries(${target} PRIVATE "${${_var}}")
+            target_link_libraries(${target} PRIVATE usdex::usd::${_name})
         endforeach()
     endif()
 
-    # USD's public headers inline TBB, so executables must link it. Resolve release/debug separately and select via
-    # optimized/debug so a combined external TBB dir links the config-correct one, not always release.
-    if(USDEX_TBB_ROOT)
-        if(WIN32)
-            set(_usdex_tbb_release_names tbb12)
-            set(_usdex_tbb_debug_names tbb12_debug)
-        else()
-            set(_usdex_tbb_release_names tbb)
-            set(_usdex_tbb_debug_names tbb_debug)
-        endif()
-        find_library(USDEX_USDLIB_tbb_RELEASE NAMES ${_usdex_tbb_release_names} PATHS "${USDEX_TBB_ROOT}/lib" NO_DEFAULT_PATH)
-        find_library(USDEX_USDLIB_tbb_DEBUG NAMES ${_usdex_tbb_debug_names} PATHS "${USDEX_TBB_ROOT}/lib" NO_DEFAULT_PATH)
-        if(USDEX_USDLIB_tbb_RELEASE AND USDEX_USDLIB_tbb_DEBUG)
-            target_link_libraries(${target} PRIVATE optimized "${USDEX_USDLIB_tbb_RELEASE}" debug "${USDEX_USDLIB_tbb_DEBUG}")
-        elseif(USDEX_USDLIB_tbb_RELEASE)
-            target_link_libraries(${target} PRIVATE "${USDEX_USDLIB_tbb_RELEASE}")
-        elseif(USDEX_USDLIB_tbb_DEBUG)
-            target_link_libraries(${target} PRIVATE "${USDEX_USDLIB_tbb_DEBUG}")
-        else()
-            message(FATAL_ERROR "oneTBB library not found in '${USDEX_TBB_ROOT}/lib'")
-        endif()
+    # USD's public headers inline TBB, so executables must link it, even when they name no OpenUSD library. usdex::tbb
+    # carries the release and debug locations, so each configuration links the matching one, along with the
+    # TBB_USE_DEBUG that agrees with it.
+    if(TARGET usdex::tbb)
+        target_link_libraries(${target} PRIVATE usdex::tbb)
     endif()
 
     # a Python-enabled OpenUSD reaches Python.h from its public headers (VtValue -> TfPyObjWrapper), so consumers
@@ -251,9 +606,8 @@ function(usdex_target_link_usd target)
         usdex_find_python("${_usdex_python_version}")
 
         # monolithic builds embed the bindings in usd_ms, so there is no separate library to link there
-        find_library(USDEX_USDLIB_python NAMES "usd_python" PATHS "${USDEX_USD_LIB_DIR}" NO_DEFAULT_PATH)
-        if(USDEX_USDLIB_python)
-            target_link_libraries(${target} PRIVATE "${USDEX_USDLIB_python}")
+        if(TARGET usdex::usd::python)
+            target_link_libraries(${target} PRIVATE usdex::usd::python)
         endif()
 
         # an extension module resolves libpython from the interpreter that loads it and must not link its own. With

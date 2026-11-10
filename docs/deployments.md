@@ -234,11 +234,41 @@ A version may be requested, as in `find_package(usdex 3.0.1 REQUIRED)`. The pack
 
 A Python-enabled OpenUSD distribution requires `Python.h`, because its public headers reach it through `VtValue`. The SDK detects this from the distribution itself and its imported targets supply the Python include path, whether or not the SDK ships bindings. The `usdex_target_link_usd` function also links `usd_python` and the Python runtime library for applications that use the OpenUSD APIs directly; extension modules receive the include path without the runtime library, which they resolve from the interpreter that loads them.
 
-Set `USDEX_PYTHON_ROOT` to a Python development installation when the matching one is not already discoverable, or to override which one the SDK finds. The SDK package records the Python major and minor version it was built with and requires that exact version. A project that calls `find_package(Python3)` before `find_package(usdex)` must select that version itself, because `USDEX_PYTHON_ROOT` cannot change a Python that is already found.
+Set `USDEX_PYTHON_ROOT` to a Python development installation when the matching one is not already discoverable, or to override which one the SDK finds. The SDK package records the Python major and minor version it was built with and requires that exact version. A project that calls `find_package(Python3)` before `find_package(usdex)` must select that version itself, because `USDEX_PYTHON_ROOT` cannot change a Python that is already found. A project that uses `find_package(Python)` instead has its interpreter reused when `Python_EXECUTABLE` is set and its version matches; otherwise, set `Python3_EXECUTABLE` to the same interpreter.
 
 The OpenUSD Exchange Samples provide a complete [CMake project](https://github.com/NVIDIA-Omniverse/usd-exchange-samples/blob/main/CMakeLists.txt). The [Linux](https://github.com/NVIDIA-Omniverse/usd-exchange-samples/blob/main/build.sh) and [Windows](https://github.com/NVIDIA-Omniverse/usd-exchange-samples/blob/main/build.bat) scripts show the dependency roots and configure commands.
 
 `usdex::core` / `usdex::rtx` propagate the OpenUSD include paths and the C++ compatibility settings (language standard, ABI, and platform defines) required to compile against the SDK's public headers. Only call `usdex_target_link_usd(my_app <modules...>)` for the OpenUSD modules your own code calls directly (e.g. `arch gf sdf tf usd usdGeom`). The SDK's build-time hygiene (strict warnings, hidden visibility) is *not* imposed on your project.
+
+The package also provides the OpenUSD runtime it located as imported targets, so a project that stages or installs that runtime does not have to find each library again:
+
+- `usdex::usd::<library>` for every OpenUSD library, such as `usdex::usd::tf`, or `usdex::usd::usd_ms` for a monolithic build
+- `usdex::tbb` for oneTBB, with a Debug location when the debug library is present
+- `usdex::materialx::<library>` for every MaterialX library, such as `usdex::materialx::MaterialXCore`
+
+Each target records the library's file (`IMPORTED_LOCATION`), its import library on Windows (`IMPORTED_IMPLIB`), and the name the loader knows it by elsewhere (`IMPORTED_SONAME`), so generator expressions such as `$<TARGET_FILE:usdex::usd::tf>` and `$<TARGET_SONAME_FILE_NAME:usdex::tbb>` work. `usdex_target_link_usd` links through these targets. Every OpenUSD target carries `usdex::tbb`, plus the MaterialX libraries it links, such as `usdex::usd::usdMtlx` or the monolithic `usdex::usd::usd_ms`. When oneTBB comes from `USDEX_TBB_ROOT`, `usdex::tbb` carries a `TBB_USE_DEBUG` that agrees with the library it links. On Windows it also carries `__TBB_NO_IMPLICIT_LINKAGE=1`, since it links its import library explicitly. A Debug build can therefore link release OpenUSD and oneTBB, for example to share the OpenUSD that a release `usd-exchange` wheel loads in-process. On Windows that build must also use the release C runtime (`/MD`, for example with `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL`), because the debug runtime (`/MDd`) isn't compatible with the release DLLs.
+
+When oneTBB comes from `find_package(TBB)` rather than `USDEX_TBB_ROOT`, `usdex::tbb` links that `TBB::tbb`, which carries its own `TBB_USE_DEBUG`. It resolves wherever `TBB::tbb` is visible: everywhere when the SDK's package found it, and otherwise in the directory where your project found oneTBB and the directories below it.
+
+`usdex_get_usd_runtime(<targets> [<plugin-dirs> [<plugin-destinations>]])` returns the runtime: every OpenUSD target, oneTBB, the MaterialX libraries that OpenUSD links, and the OpenUSD plugin directories. It includes the libraries that plugin descriptors name, even when nothing links them. Each plugin directory comes with its destination relative to the directory holding the OpenUSD libraries (`usd` and `../plugin/usd`), which is where OpenUSD looks for it, so each one can be staged on its own:
+
+```cmake
+usdex_get_usd_runtime(usd_runtime usd_plugin_dirs usd_plugin_destinations)
+# the OpenUSD libraries load from lib/ on Linux & macOS and from bin/ on Windows
+if(WIN32)
+    set(usd_library_dir bin)
+else()
+    set(usd_library_dir lib)
+endif()
+install(IMPORTED_RUNTIME_ARTIFACTS usdex::core ${usd_runtime} LIBRARY DESTINATION lib RUNTIME DESTINATION bin)
+foreach(dir destination IN ZIP_LISTS usd_plugin_dirs usd_plugin_destinations)
+    cmake_path(APPEND usd_library_dir "${destination}" OUTPUT_VARIABLE plugin_destination)
+    cmake_path(NORMAL_PATH plugin_destination)
+    install(DIRECTORY "${dir}/" DESTINATION "${plugin_destination}")
+endforeach()
+```
+
+The runtime covers OpenUSD, oneTBB, and MaterialX. The optional dependencies of OpenUSD's imaging libraries, such as OpenSubdiv, are not included. Python comes from the application, and so does the C++ standard library: when OpenUSD was built with a newer toolchain than the target system provides, the staged copy also needs the `libstdc++` it was built against.
 
 ```{eval-rst}
 .. note::

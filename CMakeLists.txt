@@ -6,7 +6,7 @@
 # internal flavor-matrix driver (which only varies the inputs: USD prefix, Python version, ABI).
 # Both assemble the runtime tree with `cmake --install --prefix <dir>`.
 
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)
 project(usdex CXX)
 
 list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -95,6 +95,9 @@ include(UsdexCompilerConfig)
 # (stack protection + RELRO/BIND_NOW + CFG), release size/section GC, and release symbol stripping. The usage requirements
 # consumers inherit are in usdex_build_options.
 add_library(usdex_sdk_build_options INTERFACE)
+# DEBUG turns on OpenUSD's ARCH_DEV_BUILD checks in its headers, which is fine for our own
+# Debug builds but not something to impose on consumers
+target_compile_definitions(usdex_sdk_build_options INTERFACE "$<$<CONFIG:Debug>:DEBUG>")
 set(_gnu "$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID:AppleClang>>")
 set(_msvc "$<CXX_COMPILER_ID:MSVC>")
 set(_release "$<CONFIG:Release>")
