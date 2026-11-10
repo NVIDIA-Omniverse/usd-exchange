@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: Copyright (c) 2023-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
+import decimal
+import fractions
 from typing import Tuple
 
 import usdex.core
@@ -860,6 +862,22 @@ class CreateConstantPrimvarTestCase(usdex.test.TestCase):
             self.assertEqual(primvar.GetTypeName(), valueTypeName)
             self.assertEqual(primvar.GetInterpolation(), UsdGeom.Tokens.constant)
             self.assertEqual(primvar.Get(), arrayType([value]))
+
+        self.assertIsValidUsd(self.stage)
+
+    def testImplicitlyConvertedValues(self):
+        # These aren't supported value types, but they author primvars with pybind11 2 builds, so they must keep doing so with
+        # pybind11 3: a bool binds the int overload, as bool subclasses int, and Decimal & Fraction convert to float
+        cases = (
+            ("bool", True, Vt.IntArray([1]), Sdf.ValueTypeNames.IntArray),
+            ("decimal", decimal.Decimal("1.5"), Vt.FloatArray([1.5]), Sdf.ValueTypeNames.FloatArray),
+            ("fraction", fractions.Fraction(3, 2), Vt.FloatArray([1.5]), Sdf.ValueTypeNames.FloatArray),
+        )
+        for name, value, expected, valueTypeName in cases:
+            primvar = usdex.core.createConstantPrimvar(self.prim, name, value)
+            self.assertTrue(primvar, msg=name)
+            self.assertEqual(primvar.GetTypeName(), valueTypeName)
+            self.assertEqual(primvar.Get(), expected)
 
         self.assertIsValidUsd(self.stage)
 

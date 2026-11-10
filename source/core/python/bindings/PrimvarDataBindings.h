@@ -9,9 +9,60 @@
 #include <pybind11/pybind11.h>
 
 #include <sstream>
+#include <type_traits>
 
 using namespace usdex::core;
 using namespace pybind11;
+
+namespace
+{
+
+// A number argument that chooses which Python types bind to it without conversion, rather than leaving that to the
+// pybind11 version: a float, and an int too when BindInt is set
+template <typename T, bool BindInt>
+struct StrictNumber
+{
+    T value;
+
+    operator T() const
+    {
+        return value;
+    }
+};
+
+using StrictFloat = StrictNumber<float, false>;
+
+template <typename T>
+using ScalarArg = std::conditional_t<std::is_same_v<T, float>, StrictFloat, T>;
+
+} // namespace
+
+namespace pybind11::detail
+{
+
+template <typename T, bool BindInt>
+struct type_caster<StrictNumber<T, BindInt>>
+{
+    using Number = StrictNumber<T, BindInt>;
+    PYBIND11_TYPE_CASTER(Number, make_caster<T>::name);
+
+    bool load(handle src, bool convert)
+    {
+        if (!convert && !PyFloat_Check(src.ptr()) && !(BindInt && PyLong_Check(src.ptr())))
+        {
+            return false;
+        }
+        make_caster<T> caster;
+        if (!caster.load(src, true))
+        {
+            return false;
+        }
+        value.value = cast_op<T>(caster);
+        return true;
+    }
+};
+
+} // namespace pybind11::detail
 
 namespace
 {
@@ -385,7 +436,7 @@ void bindCreateConstantPrimvarOverloadImpl(
 
     m.def(
         "createConstantPrimvar",
-        [fn](pxr::UsdPrim prim, const std::string& name, Arg value, pybind11::object valueTypeName)
+        [fn](pxr::UsdPrim prim, const std::string& name, ScalarArg<Arg> value, pybind11::object valueTypeName)
         {
             pxr::SdfValueTypeName sdfValueTypeName;
             if (!valueTypeName.is_none())
@@ -543,7 +594,7 @@ void bindSetConstantPrimvarOverload(module& m, bool (*fn)(pxr::UsdPrim, const st
         )";
     m.def(
         "setConstantPrimvar",
-        [fn](pxr::UsdPrim prim, const std::string& name, Arg value, double time)
+        [fn](pxr::UsdPrim prim, const std::string& name, ScalarArg<Arg> value, double time)
         {
             return fn(prim, name, value, pxr::UsdTimeCode(time));
         },
