@@ -1005,6 +1005,23 @@ class SetConstantPrimvarTestCase(usdex.test.TestCase):
 
         self.assertIsValidUsd(self.stage)
 
+    def testIntegerTimeSample(self):
+        cases = (
+            (1.5, 9.5, Vt.FloatArray, Sdf.ValueTypeNames.FloatArray),
+            (2, 99, Vt.IntArray, Sdf.ValueTypeNames.IntArray),
+            (2**40, 2**41, Vt.Int64Array, Sdf.ValueTypeNames.Int64Array),
+            ("descriptor", "updated", Vt.StringArray, Sdf.ValueTypeNames.StringArray),
+        )
+        for index, (initialValue, updatedValue, arrayType, valueTypeName) in enumerate(cases):
+            primvar = usdex.core.createConstantPrimvar(self.prim, f"attr{index}", initialValue)
+            self.assertTrue(primvar)
+
+            self.assertTrue(usdex.core.setConstantPrimvar(self.prim, f"attr{index}", updatedValue, 10), msg=f"{valueTypeName} at index {index}")
+            self.assertEqual(primvar.GetTypeName(), valueTypeName)
+            self.assertEqual(primvar.Get(10), arrayType([updatedValue]))
+
+        self.assertIsValidUsd(self.stage)
+
     def testFailureInvalidPrim(self):
         invalidPrim = self.stage.GetPrimAtPath("/Missing")
         with usdex.test.ScopedDiagnosticChecker(self, [(Tf.TF_DIAGNOSTIC_WARNING_TYPE, ".*Cannot set primvar.*prim is invalid.*")]):

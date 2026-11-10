@@ -31,6 +31,7 @@ struct StrictNumber
 };
 
 using StrictFloat = StrictNumber<float, false>;
+using TimeValue = StrictNumber<double, true>;
 
 template <typename T>
 using ScalarArg = std::conditional_t<std::is_same_v<T, float>, StrictFloat, T>;
@@ -594,9 +595,9 @@ void bindSetConstantPrimvarOverload(module& m, bool (*fn)(pxr::UsdPrim, const st
         )";
     m.def(
         "setConstantPrimvar",
-        [fn](pxr::UsdPrim prim, const std::string& name, ScalarArg<Arg> value, double time)
+        [fn](pxr::UsdPrim prim, const std::string& name, ScalarArg<Arg> value, TimeValue time)
         {
-            return fn(prim, name, value, pxr::UsdTimeCode(time));
+            return fn(prim, name, value, pxr::UsdTimeCode(time.value));
         },
         arg("prim"),
         arg("name"),
@@ -627,14 +628,14 @@ void bindSetConstantStringPrimvar(module& m)
         )";
     m.def(
         "setConstantPrimvar",
-        [](pxr::UsdPrim prim, const std::string& name, const std::string& value, double time) -> bool
+        [](pxr::UsdPrim prim, const std::string& name, const std::string& value, TimeValue time) -> bool
         {
             pxr::UsdGeomPrimvar primvar = pxr::UsdGeomPrimvarsAPI(prim).GetPrimvar(pxr::TfToken(name));
             if (primvar && primvar.GetTypeName() == pxr::SdfValueTypeNames->TokenArray)
             {
-                return setConstantPrimvar(prim, name, pxr::TfToken(value), pxr::UsdTimeCode(time));
+                return setConstantPrimvar(prim, name, pxr::TfToken(value), pxr::UsdTimeCode(time.value));
             }
-            return setConstantPrimvar(prim, name, value, pxr::UsdTimeCode(time));
+            return setConstantPrimvar(prim, name, value, pxr::UsdTimeCode(time.value));
         },
         arg("prim"),
         arg("name"),

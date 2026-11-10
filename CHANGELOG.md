@@ -8,6 +8,7 @@
   - The modules locate the SDK libraries wherever `CMAKE_INSTALL_BINDIR` & `USDEX_INSTALL_PYTHONDIR` place them, rather than assuming `../../../bin`
   - The modules locate the OpenUSD libraries the same way OpenUSD's own modules do, via `PXR_USD_WINDOWS_DLL_PATH` or `PATH`
 - Fixed `createConstantPrimvar` & `setConstantPrimvar` authoring `float` primvars from Python `int` values when the bindings are built with pybind11 3
+- Fixed `setConstantPrimvar` with an `int` time choosing the `float` overload for an `int` value when the bindings are built with pybind11 2
 
 ## Dev Tools
 
