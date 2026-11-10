@@ -12,6 +12,7 @@ class RtxTest(unittest.TestCase):
         allowList = [
             "os",  # module necessary to locate bindings on windows
             "_usdex_rtx",  # our binding module
+            "_DllDirectory",  # where our binding module's DLLs are installed, on windows
             "deprecated",  # decorator imported from usdex.core
         ]
         allowList.extend([x for x in dir(usdex.rtx) if x.startswith("__")])  # private members
