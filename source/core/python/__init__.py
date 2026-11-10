@@ -220,11 +220,16 @@ __warnOnConflictingUsdDistribution()
 __import__("pxr.Gf")
 
 if hasattr(os, "add_dll_directory"):
+    from ._DllDirectory import DLL_DIRECTORY as __DLL_DIRECTORY
+
     __scriptdir = os.path.dirname(os.path.realpath(__file__))
-    __dlldir = os.path.abspath(os.path.join(__scriptdir, "../../../bin"))
+    __dlldir = os.path.abspath(os.path.join(__scriptdir, __DLL_DIRECTORY))
     __whl_libdir = os.path.abspath(os.path.join(__scriptdir, "../../usd_exchange.libs"))
     if os.path.exists(__dlldir):
-        with os.add_dll_directory(__dlldir):
+        # OpenUSD may be installed apart from us, so its DLLs are located the way its own modules locate them
+        # (PXR_USD_WINDOWS_DLL_PATH, else PATH). Ours are added afterwards, as in practice the most recently added
+        # directory takes precedence
+        with __import__("pxr.Tf").Tf.WindowsImportWrapper(), os.add_dll_directory(__dlldir):
             from ._usdex_core import *  # noqa
     elif os.path.exists(__whl_libdir):
         with os.add_dll_directory(__whl_libdir):

@@ -1,5 +1,13 @@
 # 3.1.0dev
 
+## Pybind
+
+### Fixes
+
+- Fixed importing `usdex.core` & `usdex.rtx` on Windows when the SDK is built from source & installed with CMake
+  - The modules locate the SDK libraries wherever `CMAKE_INSTALL_BINDIR` & `USDEX_INSTALL_PYTHONDIR` place them, rather than assuming `../../../bin`
+  - The modules locate the OpenUSD libraries the same way OpenUSD's own modules do, via `PXR_USD_WINDOWS_DLL_PATH` or `PATH`
+
 ## Dev Tools
 
 ### Features

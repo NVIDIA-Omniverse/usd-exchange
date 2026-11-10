@@ -76,9 +76,12 @@ else:
 assert sum(range(10)) == 45
 """
         modulePath = pathlib.Path(usdex.core._usdex_core.__file__).resolve()
-        pythonRoot = modulePath.parents[2]
-        dllDirs = [pythonRoot.parent / "bin", pythonRoot / "usd_exchange.libs"]
-        dllDirs.extend(pathlib.Path(p) for p in os.environ.get("PATH", "").split(os.pathsep) if p)
+        # in the order usdex.core adds them, as in practice the most recently added directory takes precedence
+        searchPaths = os.environ.get("PXR_USD_WINDOWS_DLL_PATH", os.environ.get("PATH", ""))
+        dllDirs = [pathlib.Path(p) for p in reversed(searchPaths.split(os.pathsep)) if p]
+        if hasattr(os, "add_dll_directory"):
+            dllDirs.append((modulePath.parent / usdex.core._DllDirectory.DLL_DIRECTORY).resolve())
+        dllDirs.append(modulePath.parents[2] / "usd_exchange.libs")
         result = subprocess.run([sys.executable, "-c", script, str(modulePath), *map(str, dllDirs)], capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -90,6 +93,7 @@ assert sum(range(10)) == 45
         allowList = [
             "os",  # module necessary to locate bindings on windows
             "_usdex_core",  # our binding module
+            "_DllDirectory",  # where our binding module's DLLs are installed, on windows
             "_AssetStructureBindings",  # hand rolled binding
             "_StageAlgoBindings",  # hand rolled binding
         ]
