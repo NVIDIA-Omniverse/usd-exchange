@@ -29,8 +29,14 @@ if not "%USDEX_UV_EXTRA_INDEX_URL%"=="" (
     )
 )
 
+REM Pin the validator when requested, otherwise the test extras resolve to the newest release they accept
+set VALIDATOR=
+if not "%USDEX_USD_VALIDATION_VERSION%"=="" (
+    set VALIDATOR="usd-validation-nvidia==%USDEX_USD_VALIDATION_VERSION%"
+)
+
 for %%f in ("_build\packages\*.whl") do (
-    call .\repo.bat uv -- pip install --python "%VENV%\Scripts\python.exe" "%%f[test]"
+    call .\repo.bat uv -- pip install --python "%VENV%\Scripts\python.exe" "%%f[test]" %VALIDATOR%
     if %errorlevel% neq 0 ( exit /b %errorlevel% )
 )
 

@@ -30,7 +30,9 @@ usd_ver = ""
 python_ver = ""
 
 # Sets the pinned version of the usd-validation-nvidia PyPI package, which provides the asset validator used by usdex.test.
-usd_validation_version = "1.22.0"
+#
+# This is the version the `main` test suite runs against. The wheel accepts older releases, see `repo_py_package.usd_validation_min_version`.
+usd_validation_version = "1.23.0"
 
 [repo_stubgen]
 enabled = false
@@ -107,6 +109,11 @@ install_dir = "$root/_build/packages"
 # Pinned tooling used to stage & repair the linux wheel
 auditwheel_version = "6.8.2"
 patchelf_version = "0.17.2.4"
+
+# Sets the oldest usd-validation-nvidia release accepted by the wheel's `test` extra. The `whl` test suite runs against it.
+#
+# Raise this only when usdex.test requires a newer release, not whenever `repo_install_usdex.usd_validation_version` is updated.
+usd_validation_min_version = "1.22.0"
 
 [repo_cmake]
 enabled = false

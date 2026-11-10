@@ -30,12 +30,16 @@
 - Fixed `usdex_build_options` defining `TBB_USE_DEBUG=1` & `DEBUG` for every Debug consumer
   - `TBB_USE_DEBUG` now comes from `usdex::tbb`, so Debug consumers can link release OpenUSD & oneTBB. On Windows they also need the release C runtime (`/MD`)
   - `DEBUG` is no longer passed to consumers, as it also enables OpenUSD's `ARCH_DEV_BUILD` checks in their code
+- Changed the wheel's `test` extra to require the oldest supported `usd-validation-nvidia`, rather than the version the SDK is tested against
+  - It still accepts `usd-validation-nvidia` 1.22.0 and newer within the same major version, so updating the validator is optional
+  - The `whl` test suite now runs against that minimum, while the `main` test suite runs against the pinned version
 
 ## Dependencies
 
 ### Runtime Deps
 
 - Python 3.13.18, 3.12.16 (default), 3.11.18, 3.10.22
+- usd-validation-nvidia 1.23.0 (test only)
 
 ### Dev Tools
 
