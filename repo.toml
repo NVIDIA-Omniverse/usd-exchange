@@ -130,6 +130,8 @@ library_paths = [
 ]
 env_vars = [
     [ "USDEX_UV_EXTRA_INDEX_URL", "${uv_extra_index_url}" ],
+    # The `main` suite covers the tested validator, so install the oldest one the wheel accepts
+    [ "USDEX_USD_VALIDATION_VERSION", "${conf:repo_py_package.usd_validation_min_version}" ],
 ]
 
 [repo_format]

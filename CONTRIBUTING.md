@@ -146,6 +146,8 @@ To run the `cpp` suite use `repo test -s cpp`.
 
 The `whl` suite is the same set of python unittests as in the `main` suite, but it is run from an isolated virtual environment using pip to install the .whl package.
 
+The two python suites use different versions of `usd-validation-nvidia`. The `main` suite uses the pinned `usd_validation_version`, while the `whl` suite uses the oldest release the wheel's `test` extra accepts (`usd_validation_min_version`). Both settings are in `tools/repoman/repo_tools.toml`. Update the pinned version to test against new releases, but raise the minimum only when `usdex.test` requires a newer release.
+
 To run the `whl` suite you must first build the wheel using `repo py_package` and then run the tests with `repo test -s whl`.
 
 ## Internal release instructions for Code Owners

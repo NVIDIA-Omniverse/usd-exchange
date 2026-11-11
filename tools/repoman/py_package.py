@@ -15,6 +15,10 @@ import omni.repo.man
 import toml
 
 
+def __version_tuple(version: str) -> tuple:
+    return tuple(int(part) for part in version.split("."))
+
+
 def __is_elf(path: str) -> bool:
     with open(path, "rb") as binary:
         return binary.read(4) == b"\x7fELF"
@@ -108,6 +112,11 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
         usdVer = omni.repo.man.resolve_tokens("${usd_ver}")
         usdIdentifier = f"{usdFlavor}{usdVer}".replace(".", "").replace("-", "")
         validatorVersion = config["repo_install_usdex"]["usd_validation_version"]
+        validatorMinVersion = toolConfig["usd_validation_min_version"]
+        if __version_tuple(validatorMinVersion) > __version_tuple(validatorVersion):
+            raise omni.repo.man.ExpectedError(
+                f"usd_validation_min_version {validatorMinVersion} is newer than the tested usd_validation_version {validatorVersion}"
+            )
         fullVersion = omni.repo.man.build_number.generate_build_number_from_file(repoVersionFile)
         realVersion, label = fullVersion.split("+")
         if os.environ.get("CI_COMMIT_TAG"):
@@ -142,12 +151,12 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
             data = toml.load(f)
         data["project"]["version"] = packageVersion
         # inject the specific USD flavor we are building against
-        # the validator floor is the version we test against, the major ceiling guards the APIs usdex.test calls at import time
-        validatorCeiling = int(validatorVersion.split(".")[0]) + 1
+        # the validator floor is the oldest release usdex.test supports, the major ceiling guards the APIs usdex.test calls at import time
+        validatorCeiling = __version_tuple(validatorVersion)[0] + 1
         data["project"]["optional-dependencies"].update(
             {
                 usdIdentifier: [],
-                "test": [f"usd-validation-nvidia>={validatorVersion},<{validatorCeiling}"],
+                "test": [f"usd-validation-nvidia>={validatorMinVersion},<{validatorCeiling}"],
             }
         )
         with open(pyproject_target, "w") as f:
