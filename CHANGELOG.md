@@ -1,5 +1,15 @@
 # 3.1.0dev
 
+## Core
+
+### Fixes
+
+- Fixed `getLocalTransform`, `getLocalTransformComponents` & `getLocalTransformComponentsQuat` returning identity values for xformOps that are not of
+  the default precision (e.g. a `double3` scale or a `float3` translate), including those that `setLocalTransform` authored values on
+- Fixed `setLocalTransform` failing when the prim already has a rotate xformOp with a different rotation order
+  - Components with another rotation order replace the existing rotate xformOp
+  - A `GfTransform` is set using the rotation order of the existing rotate xformOp
+
 ## Pybind
 
 ### Fixes

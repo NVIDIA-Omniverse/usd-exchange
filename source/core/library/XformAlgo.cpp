@@ -41,6 +41,46 @@ bool setValueWithPrecision(UsdGeomXformOp& xformOp, const ValueType& value, cons
     return false;
 }
 
+// UsdGeomXformOp::Get does not convert between precisions, so get the value in the type of the xformOp and convert it
+template <class HalfType, class FloatType, class DoubleType, class ValueType>
+bool getValueWithPrecision(const UsdGeomXformOp& xformOp, ValueType* value, const UsdTimeCode& time)
+{
+    switch (xformOp.GetPrecision())
+    {
+        case UsdGeomXformOp::PrecisionHalf:
+        {
+            HalfType halfValue;
+            if (!xformOp.Get(&halfValue, time))
+            {
+                return false;
+            }
+            *value = ValueType(FloatType(halfValue));
+            return true;
+        }
+        case UsdGeomXformOp::PrecisionFloat:
+        {
+            FloatType floatValue;
+            if (!xformOp.Get(&floatValue, time))
+            {
+                return false;
+            }
+            *value = ValueType(floatValue);
+            return true;
+        }
+        case UsdGeomXformOp::PrecisionDouble:
+        {
+            DoubleType doubleValue;
+            if (!xformOp.Get(&doubleValue, time))
+            {
+                return false;
+            }
+            *value = ValueType(doubleValue);
+            return true;
+        }
+    }
+    return false;
+}
+
 UsdGeomXformCommonAPI::RotationOrder convertRotationOrder(const usdex::core::RotationOrder& rotationOrder)
 {
     switch (rotationOrder)
@@ -134,11 +174,21 @@ bool hasOrientXformOp(const UsdGeomXformable& xformable)
     return false;
 }
 
-// Compute the XYZ rotation values from a Rotation object via decomposition.
-GfVec3d computeXyzRotationsFromRotation(const GfRotation& rotate)
+// Compute the rotation values of a rotation order from a Rotation object via decomposition.
+GfVec3d computeRotationsFromRotation(const GfRotation& rotate, const usdex::core::RotationOrder rotationOrder)
 {
-    const GfVec3d angles = rotate.Decompose(GfVec3d::ZAxis(), GfVec3d::YAxis(), GfVec3d::XAxis());
-    return GfVec3d(angles[2], angles[1], angles[0]);
+    static const GfVec3d xyzAxes[] = { GfVec3d::XAxis(), GfVec3d::YAxis(), GfVec3d::ZAxis() };
+    const GfVec3i axisIndices = getAxisIndices(rotationOrder);
+    const size_t indices[] = { static_cast<size_t>(axisIndices[0]), static_cast<size_t>(axisIndices[1]), static_cast<size_t>(axisIndices[2]) };
+
+    // The first axis of the rotation order is applied first, so it is the last axis of the decomposition
+    const GfVec3d angles = rotate.Decompose(xyzAxes[indices[2]], xyzAxes[indices[1]], xyzAxes[indices[0]]);
+
+    GfVec3d rotations;
+    rotations[indices[0]] = angles[2];
+    rotations[indices[1]] = angles[1];
+    rotations[indices[2]] = angles[0];
+    return rotations;
 }
 
 GfRotation computeRotation(const GfVec3f& rotations, const usdex::core::RotationOrder rotationOrder)
@@ -224,8 +274,8 @@ void computeComponentsFromMatrix(
     pivot = transform.GetPivotPosition();
 
     // Decompose rotation into a rotationOrder of XYZ and convert from double to float
-    rotation = GfVec3f(computeXyzRotationsFromRotation(transform.GetRotation()));
     rotationOrder = usdex::core::RotationOrder::eXyz;
+    rotation = GfVec3f(computeRotationsFromRotation(transform.GetRotation(), rotationOrder));
 
     // Convert scale from double to float
     scale = GfVec3f(transform.GetScale());
@@ -243,6 +293,7 @@ void computeComponentsFromMatrix(const GfMatrix4d& matrix, GfVec3d& translation,
 }
 
 // Overloaded version of UsdGeomXformCommonAPI::GetXformVectorsByAccumulation which treats pivot as a double
+// UsdGeomXformCommonAPI::GetXformVectors only reads xformOps of its default precisions, so each xformOp is read at its own precision instead
 void getXformVectorsByAccumulation(
     const UsdGeomXformCommonAPI& xformCommonAPI,
     GfVec3d* translation,
@@ -253,14 +304,35 @@ void getXformVectorsByAccumulation(
     const UsdTimeCode time
 )
 {
-    // Get the xform vectors in the types expected by the xformCommonAPI
-    GfVec3f pivotFloat;
-    UsdGeomXformCommonAPI::RotationOrder rotOrder;
-    xformCommonAPI.GetXformVectors(translation, rotation, scale, &pivotFloat, &rotOrder, time);
+    translation->Set(0.0, 0.0, 0.0);
+    pivot->Set(0.0, 0.0, 0.0);
+    rotation->Set(0.0, 0.0, 0.0);
+    *rotationOrder = usdex::core::RotationOrder::eXyz;
+    scale->Set(1.0, 1.0, 1.0);
 
-    // Convert types to those expected by usdex_core
-    pivot->Set(pivotFloat[0], pivotFloat[1], pivotFloat[2]);
-    *rotationOrder = convertRotationOrder(rotOrder);
+    bool resetsXformStack;
+    for (const UsdGeomXformOp& xformOp : UsdGeomXformable(xformCommonAPI.GetPrim()).GetOrderedXformOps(&resetsXformStack))
+    {
+        if (xformOp.IsInverseOp())
+        {
+            continue;
+        }
+
+        const UsdGeomXformOp::Type opType = xformOp.GetOpType();
+        if (opType == UsdGeomXformOp::TypeTranslate)
+        {
+            getValueWithPrecision<GfVec3h, GfVec3f, GfVec3d>(xformOp, xformOp.HasSuffix(UsdGeomTokens->pivot) ? pivot : translation, time);
+        }
+        else if (opType == UsdGeomXformOp::TypeScale)
+        {
+            getValueWithPrecision<GfVec3h, GfVec3f, GfVec3d>(xformOp, scale, time);
+        }
+        else if (UsdGeomXformCommonAPI::CanConvertOpTypeToRotationOrder(opType))
+        {
+            getValueWithPrecision<GfVec3h, GfVec3f, GfVec3d>(xformOp, rotation, time);
+            *rotationOrder = convertRotationOrder(UsdGeomXformCommonAPI::ConvertOpTypeToRotationOrder(opType));
+        }
+    }
 }
 
 // Overloaded version of UsdGeomXformCommonAPI::GetXformVectorsByAccumulation which treats pivot as a double with quaternion orientation
@@ -273,17 +345,12 @@ void getXformVectorsByAccumulation(
     const UsdTimeCode time
 )
 {
-    // Get the xform vectors in the types expected by the xformCommonAPI
-    GfVec3f pivotFloat;
     GfVec3f rotation;
-    UsdGeomXformCommonAPI::RotationOrder rotOrder;
-    xformCommonAPI.GetXformVectors(translation, &rotation, scale, &pivotFloat, &rotOrder, time);
-
-    // Convert pivot to double
-    pivot->Set(pivotFloat[0], pivotFloat[1], pivotFloat[2]);
+    usdex::core::RotationOrder rotationOrder;
+    getXformVectorsByAccumulation(xformCommonAPI, translation, pivot, &rotation, &rotationOrder, scale, time);
 
     // Convert rotation to quaternion
-    GfRotation rot = computeRotation(rotation, convertRotationOrder(rotOrder));
+    GfRotation rot = computeRotation(rotation, rotationOrder);
     *orientation = GfQuatf(rot.GetQuat());
 }
 
@@ -311,6 +378,44 @@ bool getMatrixXformOp(const std::vector<UsdGeomXformOp>& xformOps, UsdGeomXformO
     }
 
     return false;
+}
+
+// Returns the rotation order of the three-axis rotate xformOp, or XYZ if there is none
+UsdGeomXformCommonAPI::RotationOrder getRotationOrder(const std::vector<UsdGeomXformOp>& xformOps)
+{
+    for (const UsdGeomXformOp& xformOp : xformOps)
+    {
+        if (!xformOp.IsInverseOp() && UsdGeomXformCommonAPI::CanConvertOpTypeToRotationOrder(xformOp.GetOpType()))
+        {
+            return UsdGeomXformCommonAPI::ConvertOpTypeToRotationOrder(xformOp.GetOpType());
+        }
+    }
+    return UsdGeomXformCommonAPI::RotationOrderXYZ;
+}
+
+// Remove a three-axis rotate xformOp of another rotation order from the xformOpOrder, so that UsdGeomXformCommonAPI can create one of the
+// requested rotation order in its place
+void removeMismatchedRotateXformOp(
+    UsdGeomXformable& xformable,
+    const std::vector<UsdGeomXformOp>& xformOps,
+    bool resetsXformStack,
+    const UsdGeomXformCommonAPI::RotationOrder rotationOrder
+)
+{
+    if (getRotationOrder(xformOps) == rotationOrder)
+    {
+        return;
+    }
+
+    std::vector<UsdGeomXformOp> keptXformOps;
+    for (const UsdGeomXformOp& xformOp : xformOps)
+    {
+        if (xformOp.IsInverseOp() || !UsdGeomXformCommonAPI::CanConvertOpTypeToRotationOrder(xformOp.GetOpType()))
+        {
+            keptXformOps.push_back(xformOp);
+        }
+    }
+    xformable.SetXformOpOrder(keptXformOps, resetsXformStack);
 }
 
 // Ensure that there is an opinion about the xformOpOrder value in the current edit target layer
@@ -415,23 +520,32 @@ bool usdex::core::setLocalTransform(UsdPrim prim, const GfTransform& transform, 
     // Author using UsdGeomXformCommonAPI if appropriate
     if (needsXformCommonAPI)
     {
-        // Modify the xformOpOrder and set xformOp values to achieve the transform
+        // Modify the xformOpOrder and set xformOp values to achieve the transform, keeping the rotation order of an existing rotate xformOp
+        UsdGeomXformCommonAPI::RotationOrder rotationOrder = UsdGeomXformCommonAPI::RotationOrderXYZ;
         if (!UsdGeomXformCommonAPI(prim))
         {
             xformable.ClearXformOpOrder();
         }
+        else
+        {
+            rotationOrder = getRotationOrder(xformOps);
+        }
 
-        const GfVec3d rotation = computeXyzRotationsFromRotation(transform.GetRotation());
+        const GfVec3d rotation = computeRotationsFromRotation(transform.GetRotation(), convertRotationOrder(rotationOrder));
 
         // Get or create the UsdGeomXformCommonAPI xformOps
         UsdGeomXformCommonAPI xformCommonAPI = UsdGeomXformCommonAPI(prim);
         UsdGeomXformCommonAPI::Ops commonXformOps = xformCommonAPI.CreateXformOps(
-            UsdGeomXformCommonAPI::RotationOrderXYZ,
+            rotationOrder,
             UsdGeomXformCommonAPI::OpTranslate,
             UsdGeomXformCommonAPI::OpPivot,
             UsdGeomXformCommonAPI::OpRotate,
             UsdGeomXformCommonAPI::OpScale
         );
+        if (!commonXformOps.translateOp || !commonXformOps.pivotOp || !commonXformOps.rotateOp || !commonXformOps.scaleOp)
+        {
+            return false;
+        }
 
         // Set the UsdGeomXformCommonAPI xformOp values allowing setValueWithPrecision to handle any value type conversions
         setValueWithPrecision<GfVec3h, GfVec3f, GfVec3d, GfVec3d>(commonXformOps.translateOp, transform.GetTranslation(), time);
@@ -531,13 +645,17 @@ bool usdex::core::setLocalTransform(
         // FUTURE: Attempt to reuse existing UsdGeomXformCommonAPI xformOps
     }
 
+    const UsdGeomXformCommonAPI::RotationOrder rotationOrderEnum = convertRotationOrder(rotationOrder);
+
     // Modify the xformOpOrder and set xformOp values to achieve the transform
     if (!UsdGeomXformCommonAPI(prim))
     {
         xformable.ClearXformOpOrder();
     }
-
-    const UsdGeomXformCommonAPI::RotationOrder rotationOrderEnum = convertRotationOrder(rotationOrder);
+    else
+    {
+        removeMismatchedRotateXformOp(xformable, xformOps, resetsXformStack, rotationOrderEnum);
+    }
 
     // Get or create the UsdGeomXformCommonAPI xformOps
     UsdGeomXformCommonAPI xformCommonAPI = UsdGeomXformCommonAPI(prim);
@@ -548,6 +666,10 @@ bool usdex::core::setLocalTransform(
         UsdGeomXformCommonAPI::OpRotate,
         UsdGeomXformCommonAPI::OpScale
     );
+    if (!commonXformOps.translateOp || !commonXformOps.pivotOp || !commonXformOps.rotateOp || !commonXformOps.scaleOp)
+    {
+        return false;
+    }
 
     // Set the UsdGeomXformCommonAPI xformOp values allowing setValueWithPrecision to handle any value type conversions
     setValueWithPrecision<GfVec3h, GfVec3f, GfVec3d, GfVec3d>(commonXformOps.translateOp, translation, time);
@@ -815,7 +937,7 @@ void usdex::core::getLocalTransformComponentsQuat(
             case UsdGeomXformOp::TypeTranslate:
             {
                 GfVec3d value;
-                if (op.Get(&value, time))
+                if (getValueWithPrecision<GfVec3h, GfVec3f, GfVec3d>(op, &value, time))
                 {
                     // Check if this is a pivot op by looking for the pivot suffix
                     if (op.HasSuffix(UsdGeomTokens->pivot))
@@ -832,7 +954,7 @@ void usdex::core::getLocalTransformComponentsQuat(
             case UsdGeomXformOp::TypeOrient:
             {
                 GfQuatf value;
-                if (op.Get(&value, time))
+                if (getValueWithPrecision<GfQuath, GfQuatf, GfQuatd>(op, &value, time))
                 {
                     orientation = value;
                     foundOrientationOp = true;
@@ -842,7 +964,7 @@ void usdex::core::getLocalTransformComponentsQuat(
             case UsdGeomXformOp::TypeScale:
             {
                 GfVec3f value;
-                if (op.Get(&value, time))
+                if (getValueWithPrecision<GfVec3h, GfVec3f, GfVec3d>(op, &value, time))
                 {
                     scale = value;
                 }
