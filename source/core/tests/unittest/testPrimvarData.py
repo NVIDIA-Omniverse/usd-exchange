@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: Copyright (c) 2023-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
+import decimal
+import fractions
 from typing import Tuple
 
 import usdex.core
@@ -863,6 +865,22 @@ class CreateConstantPrimvarTestCase(usdex.test.TestCase):
 
         self.assertIsValidUsd(self.stage)
 
+    def testImplicitlyConvertedValues(self):
+        # These aren't supported value types, but they author primvars with pybind11 2 builds, so they must keep doing so with
+        # pybind11 3: a bool binds the int overload, as bool subclasses int, and Decimal & Fraction convert to float
+        cases = (
+            ("bool", True, Vt.IntArray([1]), Sdf.ValueTypeNames.IntArray),
+            ("decimal", decimal.Decimal("1.5"), Vt.FloatArray([1.5]), Sdf.ValueTypeNames.FloatArray),
+            ("fraction", fractions.Fraction(3, 2), Vt.FloatArray([1.5]), Sdf.ValueTypeNames.FloatArray),
+        )
+        for name, value, expected, valueTypeName in cases:
+            primvar = usdex.core.createConstantPrimvar(self.prim, name, value)
+            self.assertTrue(primvar, msg=name)
+            self.assertEqual(primvar.GetTypeName(), valueTypeName)
+            self.assertEqual(primvar.Get(), expected)
+
+        self.assertIsValidUsd(self.stage)
+
     def testFailureReturnsInvalidPrimvar(self):
         invalidPrim = self.stage.GetPrimAtPath("/Missing")
         with usdex.test.ScopedDiagnosticChecker(self, [(Tf.TF_DIAGNOSTIC_WARNING_TYPE, ".*Cannot create primvar.*prim is invalid.*")]):
@@ -984,6 +1002,23 @@ class SetConstantPrimvarTestCase(usdex.test.TestCase):
 
         self.assertTrue(usdex.core.setConstantPrimvar(self.prim, "sampled", 2.0, 10.0))
         self.assertEqual(primvar.Get(10.0), Vt.FloatArray([2.0]))
+
+        self.assertIsValidUsd(self.stage)
+
+    def testIntegerTimeSample(self):
+        cases = (
+            (1.5, 9.5, Vt.FloatArray, Sdf.ValueTypeNames.FloatArray),
+            (2, 99, Vt.IntArray, Sdf.ValueTypeNames.IntArray),
+            (2**40, 2**41, Vt.Int64Array, Sdf.ValueTypeNames.Int64Array),
+            ("descriptor", "updated", Vt.StringArray, Sdf.ValueTypeNames.StringArray),
+        )
+        for index, (initialValue, updatedValue, arrayType, valueTypeName) in enumerate(cases):
+            primvar = usdex.core.createConstantPrimvar(self.prim, f"attr{index}", initialValue)
+            self.assertTrue(primvar)
+
+            self.assertTrue(usdex.core.setConstantPrimvar(self.prim, f"attr{index}", updatedValue, 10), msg=f"{valueTypeName} at index {index}")
+            self.assertEqual(primvar.GetTypeName(), valueTypeName)
+            self.assertEqual(primvar.Get(10), arrayType([updatedValue]))
 
         self.assertIsValidUsd(self.stage)
 
