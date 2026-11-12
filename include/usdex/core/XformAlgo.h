@@ -50,7 +50,9 @@ namespace usdex::core
 //! - If the given format (or the value it holds) cannot be mapped to the existing `UsdGeomXformOps`, then new operations will be authored that can.
 //! - If no `UsdGeomXformOps` exist, then new ones matching the format will be authored.
 //!
-//! When a value is set at a given time, all existing time samples will be maintained, even in cases where the operations were changed.
+//! Values are only authored at the given time. Time samples at other times are kept on the `UsdGeomXformOps` that are reused, but if the
+//! operations need to change then the time samples of the replaced operations no longer affect the transform. When authoring an animated
+//! transform, set every time sample with the same overload, rotation order & use of a pivot, so that the operations do not change.
 //!
 //! @{
 
