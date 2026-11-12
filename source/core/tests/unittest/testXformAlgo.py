@@ -1734,6 +1734,159 @@ class GetLocalTransformWithOrientationTest(BaseXformTestCase):
         self.assertIsValidUsd(stage)
 
 
+PRECISIONS = {
+    UsdGeom.XformOp.PrecisionHalf: (Gf.Vec3h, Gf.Quath),
+    UsdGeom.XformOp.PrecisionFloat: (Gf.Vec3f, Gf.Quatf),
+    UsdGeom.XformOp.PrecisionDouble: (Gf.Vec3d, Gf.Quatd),
+}
+
+# Values which are exactly representable at every precision
+PRECISION_TRANSLATE = Gf.Vec3d(10.0, 20.0, 30.0)
+PRECISION_PIVOT = Gf.Vec3d(1.0, 2.0, 3.0)
+PRECISION_ROTATE = Gf.Vec3f(90.0, 0.0, 0.0)
+PRECISION_ORIENTATION = Gf.Quatf(0.0, 1.0, 0.0, 0.0)  # 180 degrees around X
+PRECISION_SCALE = Gf.Vec3f(2.0, 3.0, 4.0)
+
+
+class GetLocalTransformPrecisionTest(BaseXformTestCase):
+    def _defineXform(self, stage, path, precision, orient, pivot):
+        """Define an xform with a component stack in which every xformOp has the given precision"""
+        vecType, quatType = PRECISIONS[precision]
+        xform = UsdGeom.Xform.Define(stage, path)
+        xform.AddTranslateOp(precision).Set(vecType(PRECISION_TRANSLATE))
+        if pivot:
+            xform.AddTranslateOp(precision, "pivot").Set(vecType(PRECISION_PIVOT))
+        if orient:
+            xform.AddOrientOp(precision).Set(quatType(PRECISION_ORIENTATION))
+        else:
+            xform.AddRotateXYZOp(precision).Set(vecType(PRECISION_ROTATE))
+        xform.AddScaleOp(precision).Set(vecType(PRECISION_SCALE))
+        if pivot:
+            xform.AddTranslateOp(precision, "pivot", isInverseOp=True)
+        return xform
+
+    def testRotateXformOps(self):
+        # The authored values are returned regardless of the precision of the xformOps
+        stage = self._createTestStage()
+        for precision in PRECISIONS:
+            xform = self._defineXform(stage, f"/Root/{precision.displayName}", precision, orient=False, pivot=True)
+            prim = xform.GetPrim()
+            with usdex.test.ScopedDiagnosticChecker(self, []):
+                components = usdex.core.getLocalTransformComponents(prim)
+                quatComponents = usdex.core.getLocalTransformComponentsQuat(prim)
+                transform = usdex.core.getLocalTransform(prim)
+            self.assertTupleEqual(
+                components,
+                (PRECISION_TRANSLATE, PRECISION_PIVOT, PRECISION_ROTATE, usdex.core.RotationOrder.eXyz, PRECISION_SCALE),
+            )
+            self.assertEqual(quatComponents[0], PRECISION_TRANSLATE)
+            self.assertEqual(quatComponents[1], PRECISION_PIVOT)
+            self.assertEqual(quatComponents[3], PRECISION_SCALE)
+            self.assertTrue(Gf.IsClose(transform.GetMatrix(), xform.GetLocalTransformation(), 1e-6))
+        self.assertIsValidUsd(stage)
+
+    def testOrientXformOps(self):
+        # The authored values are returned regardless of the precision of the xformOps
+        stage = self._createTestStage()
+        for precision in PRECISIONS:
+            for pivot in (False, True):
+                xform = self._defineXform(stage, f"/Root/{precision.displayName}_{pivot}", precision, orient=True, pivot=pivot)
+                prim = xform.GetPrim()
+                expectedPivot = PRECISION_PIVOT if pivot else IDENTITY_TRANSLATE
+                with usdex.test.ScopedDiagnosticChecker(self, []):
+                    quatComponents = usdex.core.getLocalTransformComponentsQuat(prim)
+                    transform = usdex.core.getLocalTransform(prim)
+                self.assertTupleEqual(quatComponents, (PRECISION_TRANSLATE, expectedPivot, PRECISION_ORIENTATION, PRECISION_SCALE))
+                self.assertTrue(Gf.IsClose(transform.GetMatrix(), xform.GetLocalTransformation(), 1e-6))
+        self.assertIsValidUsd(stage)
+
+    def testSetValuesAreReturned(self):
+        # Values set on existing xformOps of any precision are returned by the matching get function
+        stage = self._createTestStage()
+        for precision in PRECISIONS:
+            xform = UsdGeom.Xform.Define(stage, f"/Root/Components_{precision.displayName}")
+            xform.AddTranslateOp(precision)
+            xform.AddTranslateOp(precision, "pivot")
+            xform.AddRotateXYZOp(precision)
+            xform.AddScaleOp(precision)
+            xform.AddTranslateOp(precision, "pivot", isInverseOp=True)
+            components = (PRECISION_TRANSLATE, PRECISION_PIVOT, PRECISION_ROTATE, usdex.core.RotationOrder.eXyz, PRECISION_SCALE)
+            with usdex.test.ScopedDiagnosticChecker(self, []):
+                self.assertTrue(usdex.core.setLocalTransform(xform.GetPrim(), *components))
+                self.assertTupleEqual(usdex.core.getLocalTransformComponents(xform.GetPrim()), components)
+
+            xform = UsdGeom.Xform.Define(stage, f"/Root/Orientation_{precision.displayName}")
+            xform.AddTranslateOp(precision)
+            xform.AddOrientOp(precision)
+            xform.AddScaleOp(precision)
+            components = (PRECISION_TRANSLATE, PRECISION_ORIENTATION, PRECISION_SCALE)
+            with usdex.test.ScopedDiagnosticChecker(self, []):
+                self.assertTrue(usdex.core.setLocalTransform(xform.GetPrim(), *components))
+                self.assertTupleEqual(
+                    usdex.core.getLocalTransformComponentsQuat(xform.GetPrim()),
+                    (PRECISION_TRANSLATE, IDENTITY_TRANSLATE, PRECISION_ORIENTATION, PRECISION_SCALE),
+                )
+        self.assertIsValidUsd(stage)
+
+
+class SetLocalTransformRotationOrderTest(BaseSetLocalTransformTestCase):
+    def testComponents(self):
+        # Setting components with another rotation order replaces the rotate xformOp
+        stage = self._createTestStage()
+        prim = stage.GetPrimAtPath("/Root/Xform")
+        xformable = UsdGeom.Xformable(prim)
+        self._removeXformableProperties(prim)
+
+        rotation = Gf.Vec3f(10.0, 20.0, 30.0)
+        zyxComponents = (NON_IDENTITY_TRANSLATE, NON_IDENTITY_TRANSLATE, rotation, usdex.core.RotationOrder.eZyx, NON_IDENTITY_SCALE)
+        xyzComponents = (NON_IDENTITY_TRANSLATE, NON_IDENTITY_TRANSLATE, rotation, usdex.core.RotationOrder.eXyz, NON_IDENTITY_SCALE)
+        with usdex.test.ScopedDiagnosticChecker(self, []):
+            self.assertTrue(usdex.core.setLocalTransform(prim, *zyxComponents))
+            self.assertTrue(usdex.core.setLocalTransform(prim, *xyzComponents))
+        self.assertEqual(xformable.GetXformOpOrderAttr().Get(), COMPONENT_XFORM_OP_ORDER)
+        self.assertNoExtraneousXformOps(prim)
+        self.assertTupleEqual(usdex.core.getLocalTransformComponents(prim), xyzComponents)
+
+        # The xformOps that are kept retain their precision
+        self._removeXformableProperties(prim)
+        xformable.AddTranslateOp(UsdGeom.XformOp.PrecisionFloat)
+        xformable.AddRotateZYXOp()
+        xformable.AddScaleOp(UsdGeom.XformOp.PrecisionDouble)
+        with usdex.test.ScopedDiagnosticChecker(self, []):
+            self.assertTrue(usdex.core.setLocalTransform(prim, *xyzComponents))
+        self.assertEqual(xformable.GetXformOpOrderAttr().Get(), COMPONENT_XFORM_OP_ORDER)
+        self.assertNoExtraneousXformOps(prim)
+        self.assertEqual(
+            self._getOrderedXformOpPrecisions(xformable),
+            [UsdGeom.XformOp.PrecisionFloat, UsdGeom.XformOp.PrecisionFloat, UsdGeom.XformOp.PrecisionFloat, UsdGeom.XformOp.PrecisionDouble],
+        )
+        self.assertTupleEqual(usdex.core.getLocalTransformComponents(prim), xyzComponents)
+        self.assertIsValidUsd(stage)
+
+    def testTransform(self):
+        # Setting a transform with a pivot position keeps the rotation order of the existing rotate xformOp
+        stage = self._createTestStage()
+        prim = stage.GetPrimAtPath("/Root/Xform")
+        xformable = UsdGeom.Xformable(prim)
+
+        transform = Gf.Transform()
+        transform.SetTranslation(NON_IDENTITY_TRANSLATE)
+        transform.SetPivotPosition(Gf.Vec3d(1.0, 2.0, 3.0))
+        transform.SetRotation(Gf.Rotation(Gf.Vec3d(1.0, 2.0, 3.0), 60.0))
+        transform.SetScale(Gf.Vec3d(2.0, 3.0, 4.0))
+
+        for rotationOrder in usdex.core.RotationOrder.__members__.values():
+            self._removeXformableProperties(prim)
+            usdex.core.setLocalTransform(prim, NON_IDENTITY_TRANSLATE, NON_IDENTITY_TRANSLATE, NON_IDENTITY_ROTATE, rotationOrder, NON_IDENTITY_SCALE)
+            xformOpOrder = xformable.GetXformOpOrderAttr().Get()
+            with usdex.test.ScopedDiagnosticChecker(self, []):
+                self.assertTrue(usdex.core.setLocalTransform(prim, transform))
+            self.assertEqual(xformable.GetXformOpOrderAttr().Get(), xformOpOrder)
+            self.assertTrue(Gf.IsClose(xformable.GetLocalTransformation(), transform.GetMatrix(), 1e-5))
+            self.assertEqual(usdex.core.getLocalTransformComponents(prim)[3], rotationOrder)
+        self.assertIsValidUsd(stage)
+
+
 class DefineXformTestCase(usdex.test.DefineFunctionTestCase, BaseXformTestCase):
 
     # Configure the DefineFunctionTestCase
