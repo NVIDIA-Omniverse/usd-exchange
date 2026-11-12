@@ -9,6 +9,7 @@
 - Fixed `setLocalTransform` failing when the prim already has a rotate xformOp with a different rotation order
   - Components with another rotation order replace the existing rotate xformOp
   - A `GfTransform` is set using the rotation order of the existing rotate xformOp
+- Corrected `setLocalTransform` documentation with respect to time samples
 
 ## Pybind
 
