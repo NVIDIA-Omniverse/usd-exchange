@@ -25,6 +25,7 @@
 #include <pxr/usd/usd/attributeLimits.h>
 #endif
 
+#include <optional>
 #include <unordered_map>
 
 using namespace pxr;
@@ -140,6 +141,32 @@ TF_DEFINE_PRIVATE_TOKENS(
     ((mtlxNormalMapName, "MtlxNormalMap"))
     ((mtlxSeparateOrmName, "MtlxSeparateORM"))
 );
+
+//! Snap color components that fall just outside a bound onto that bound.
+//!
+//! `GfColorSpace` can return about -1e-8 for a channel that is exactly 0, and a similar error above 1.
+//! A component is snapped when it is strictly within 1e-6 of a bound. A component exactly 1e-6 outside stays out of range.
+//! An empty bound is ignored, so Preview emission can snap the lower bound only.
+//!
+//! @param color The color to snap, modified in place
+//! @param minimum The lower bound. Empty leaves that side unbounded
+//! @param maximum The upper bound. Empty leaves that side unbounded
+void snapColorToBounds(GfVec3f& color, std::optional<float> minimum, std::optional<float> maximum = std::nullopt)
+{
+    const float epsilon = 1e-6f;
+    for (int i = 0; i < 3; ++i)
+    {
+        float& component = color[i];
+        if (minimum && component < *minimum && component > *minimum - epsilon)
+        {
+            component = *minimum;
+        }
+        else if (maximum && component > *maximum && component < *maximum + epsilon)
+        {
+            component = *maximum;
+        }
+    }
+}
 
 bool isShaderType(const UsdShadeShader& shader, const TfToken& shaderId)
 {
@@ -336,8 +363,11 @@ void setLimitMetadata(
     }
 
     const UsdAttribute attr = input.GetAttr();
-    input.SetSdrMetadataByKey(_tokens->uiMin, getSdrMetadataValueString(min));
-    setHardMinimum(attr, min);
+    if (!min.IsEmpty())
+    {
+        input.SetSdrMetadataByKey(_tokens->uiMin, getSdrMetadataValueString(min));
+        setHardMinimum(attr, min);
+    }
     if (!max.IsEmpty())
     {
         input.SetSdrMetadataByKey(_tokens->uiMax, getSdrMetadataValueString(max));
@@ -1038,6 +1068,10 @@ UsdShadeMaterial usdex::core::definePreviewMaterial(
         return UsdShadeMaterial();
     }
 
+    // Snap float error from sRgbToLinear onto [0, 1]. Components further outside are authored unchanged.
+    GfVec3f colorToAuthor = color;
+    snapColorToBounds(colorToAuthor, 0.0f, 1.0f);
+
     // The opacity value must be within the defined min/max range
     if (opacity < 0.0 || opacity > 1.0)
     {
@@ -1106,7 +1140,7 @@ UsdShadeMaterial usdex::core::definePreviewMaterial(
     material.CreateSurfaceOutput().ConnectToSource(shader.CreateOutput(UsdShadeTokens->surface, SdfValueTypeNames->Token));
 
     // Create default shader inputs to produce a physically based rendering result with the supplied values
-    shader.CreateInput(_tokens->color, SdfValueTypeNames->Color3f).Set(color);
+    shader.CreateInput(_tokens->color, SdfValueTypeNames->Color3f).Set(colorToAuthor);
     shader.CreateInput(_tokens->opacity, SdfValueTypeNames->Float).Set(opacity);
     shader.CreateInput(_tokens->roughness, SdfValueTypeNames->Float).Set(roughness);
     shader.CreateInput(_tokens->metallic, SdfValueTypeNames->Float).Set(metallic);
@@ -1173,8 +1207,11 @@ UsdShadeMaterial usdex::core::defineGlassPreviewMaterial(
         return UsdShadeMaterial();
     }
 
-    // The color value must be within the defined min/max range
-    if (color[0] < 0.0 || color[1] < 0.0 || color[2] < 0.0 || color[0] > 1.0 || color[1] > 1.0 || color[2] > 1.0)
+    // Snap float error from sRgbToLinear onto [0, 1], then reject components that are still outside that range.
+    GfVec3f colorToAuthor = color;
+    snapColorToBounds(colorToAuthor, 0.0f, 1.0f);
+    if (colorToAuthor[0] < 0.0f || colorToAuthor[1] < 0.0f || colorToAuthor[2] < 0.0f || colorToAuthor[0] > 1.0f || colorToAuthor[1] > 1.0f ||
+        colorToAuthor[2] > 1.0f)
     {
         reason = TfStringPrintf("Color value (%f, %f, %f) is outside range [(0, 0, 0) - (1, 1, 1)].", color[0], color[1], color[2]);
         TF_RUNTIME_ERROR(
@@ -1222,7 +1259,7 @@ UsdShadeMaterial usdex::core::defineGlassPreviewMaterial(
     }
 
     // Define the material
-    UsdShadeMaterial material = usdex::core::definePreviewMaterial(stage, path, color, opacity, roughness);
+    UsdShadeMaterial material = usdex::core::definePreviewMaterial(stage, path, colorToAuthor, opacity, roughness);
     if (!material)
     {
         return UsdShadeMaterial();
@@ -1291,7 +1328,10 @@ bool usdex::core::addEmissiveColorToPreviewMaterial(UsdShadeMaterial& material, 
         return false;
     }
 
-    if (color[0] < 0.0 || color[1] < 0.0 || color[2] < 0.0)
+    // Preview emission has no upper bound. Only snap float error just below 0.
+    GfVec3f colorToAuthor = color;
+    snapColorToBounds(colorToAuthor, 0.0f);
+    if (colorToAuthor[0] < 0.0f || colorToAuthor[1] < 0.0f || colorToAuthor[2] < 0.0f)
     {
         const std::string reason = TfStringPrintf(
             "Color value (%f, %f, %f) is invalid: each component must be at least 0 (no upper bound).",
@@ -1308,7 +1348,7 @@ bool usdex::core::addEmissiveColorToPreviewMaterial(UsdShadeMaterial& material, 
     }
 
     UsdShadeInput emissiveColorInput = surface.CreateInput(_tokens->emissiveColor, SdfValueTypeNames->Color3f);
-    emissiveColorInput.Set(color);
+    emissiveColorInput.Set(colorToAuthor);
     return true;
 }
 
@@ -1924,8 +1964,12 @@ UsdShadeMaterial usdex::core::definePbrMaterial(
     const float metallic
 )
 {
+    // Snap float error onto [0, 1] before the shader and the material interface are authored.
+    GfVec3f colorToAuthor = color;
+    snapColorToBounds(colorToAuthor, 0.0f, 1.0f);
+
     // Define the Preview Material first -- it validates location, parameter ranges, and creates the UPS shader network
-    UsdShadeMaterial material = usdex::core::definePreviewMaterial(stage, path, color, opacity, roughness, metallic);
+    UsdShadeMaterial material = usdex::core::definePreviewMaterial(stage, path, colorToAuthor, opacity, roughness, metallic);
     if (!material)
     {
         return UsdShadeMaterial();
@@ -1962,10 +2006,13 @@ UsdShadeMaterial usdex::core::definePbrMaterial(
     UsdShadeInput metallicInput = material.CreateInput(_tokens->metallic, SdfValueTypeNames->Float);
 
     // Author MaterialX OpenPBR UI limits on the material interface.
+    // Color accepts values outside [0, 1], so this input carries soft limits only.
     setLimitMetadata(
         colorInput, /* input */
-        VtValue(GfVec3f(0.0f, 0.0f, 0.0f)), /* min */
-        VtValue(GfVec3f(1.0f, 1.0f, 1.0f)) /* max */
+        VtValue(), /* min */
+        VtValue(), /* max */
+        VtValue(GfVec3f(0.0f, 0.0f, 0.0f)), /* softMin */
+        VtValue(GfVec3f(1.0f, 1.0f, 1.0f)) /* softMax */
     );
     setLimitMetadata(
         opacityInput, /* input */
@@ -1983,7 +2030,7 @@ UsdShadeMaterial usdex::core::definePbrMaterial(
         VtValue(1.0f) /* max */
     );
 
-    colorInput.Set(color);
+    colorInput.Set(colorToAuthor);
     opacityInput.Set(opacity);
     roughnessInput.Set(roughness);
     metallicInput.Set(metallic);
@@ -2056,8 +2103,12 @@ UsdShadeMaterial usdex::core::defineGlassPbrMaterial(
     const float previewOpacity
 )
 {
+    // Snap float error onto [0, 1] before defineGlassPreviewMaterial validates and before the interface is authored.
+    GfVec3f colorToAuthor = color;
+    snapColorToBounds(colorToAuthor, 0.0f, 1.0f);
+
     // Define the Preview Material first -- it validates location, parameter ranges, and creates the UPS shader network
-    UsdShadeMaterial material = defineGlassPreviewMaterial(stage, path, color, indexOfRefraction, roughness, previewOpacity);
+    UsdShadeMaterial material = defineGlassPreviewMaterial(stage, path, colorToAuthor, indexOfRefraction, roughness, previewOpacity);
     if (!material)
     {
         return UsdShadeMaterial();
@@ -2117,7 +2168,7 @@ UsdShadeMaterial usdex::core::defineGlassPbrMaterial(
     );
 
     // Set supplied values on the material interface
-    materialColorInput.Set(color);
+    materialColorInput.Set(colorToAuthor);
     materialIorInput.Set(indexOfRefraction);
     materialRoughnessInput.Set(roughness);
     materialOpacityInput.Set(previewOpacity);
@@ -2197,7 +2248,21 @@ bool usdex::core::addEmissiveColorToPbrMaterial(UsdShadeMaterial& material, cons
         return false;
     }
 
-    if (color[0] > 1.0 || color[1] > 1.0 || color[2] > 1.0)
+    // OpenPBR emission is limited to [0, 1]. Snap float error onto that range before the range checks.
+    GfVec3f colorToAuthor = color;
+    snapColorToBounds(colorToAuthor, 0.0f, 1.0f);
+    if (colorToAuthor[0] < 0.0f || colorToAuthor[1] < 0.0f || colorToAuthor[2] < 0.0f)
+    {
+        const std::string
+            r = TfStringPrintf("Color value (%f, %f, %f) is invalid: each component must be at least 0.0.", color[0], color[1], color[2]);
+        TF_RUNTIME_ERROR(
+            "Unable to add emissive color to OpenPBR material at \"%s\" due to an invalid shader parameter value: %s",
+            material.GetPath().GetAsString().c_str(),
+            r.c_str()
+        );
+        return false;
+    }
+    if (colorToAuthor[0] > 1.0f || colorToAuthor[1] > 1.0f || colorToAuthor[2] > 1.0f)
     {
         const std::string r = TfStringPrintf("Color value (%f, %f, %f) is invalid: each component must be at most 1.0.", color[0], color[1], color[2]);
         TF_RUNTIME_ERROR(
@@ -2221,7 +2286,7 @@ bool usdex::core::addEmissiveColorToPbrMaterial(UsdShadeMaterial& material, cons
 
     // Add the emissive color to the UPS shader first. This sets `emissiveColor` directly on the UPS shader; we'll re-route it through the
     // material interface below.
-    if (!usdex::core::addEmissiveColorToPreviewMaterial(material, color))
+    if (!usdex::core::addEmissiveColorToPreviewMaterial(material, colorToAuthor))
     {
         return false;
     }
@@ -2244,7 +2309,7 @@ bool usdex::core::addEmissiveColorToPbrMaterial(UsdShadeMaterial& material, cons
         VtValue(1000.0f) /* softMax */
     );
 
-    materialEmissiveColorInput.Set(color);
+    materialEmissiveColorInput.Set(colorToAuthor);
     materialEmissiveLuminanceInput.Set(luminance);
 
     // Connect the OpenPBR shader inputs to the material interface
@@ -2583,11 +2648,15 @@ const pxr::TfToken& usdex::core::getColorSpaceToken(ColorSpace value)
 GfVec3f usdex::core::sRgbToLinear(const GfVec3f& color)
 {
     const GfColorSpace srgbColorSpace(GfColorSpaceNames->SRGBRec709);
-    return GfColorSpace(GfColorSpaceNames->LinearRec709).Convert(srgbColorSpace, color).GetRGB();
+    GfVec3f linear = GfColorSpace(GfColorSpaceNames->LinearRec709).Convert(srgbColorSpace, color).GetRGB();
+    snapColorToBounds(linear, 0.0f, 1.0f);
+    return linear;
 }
 
 GfVec3f usdex::core::linearToSrgb(const GfVec3f& color)
 {
     const GfColorSpace srgbColorSpace(GfColorSpaceNames->SRGBRec709);
-    return srgbColorSpace.Convert(GfColorSpace(GfColorSpaceNames->LinearRec709), color).GetRGB();
+    GfVec3f srgb = srgbColorSpace.Convert(GfColorSpace(GfColorSpaceNames->LinearRec709), color).GetRGB();
+    snapColorToBounds(srgb, 0.0f, 1.0f);
+    return srgb;
 }

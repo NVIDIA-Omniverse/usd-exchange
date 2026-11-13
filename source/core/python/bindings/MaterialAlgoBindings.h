@@ -129,7 +129,7 @@ void bindMaterialAlgo(module& m)
             Parameters:
                 - **stage** - The stage on which to define the Material
                 - **path** - The absolute prim path at which to define the Material
-                - **color** - The diffuse color of the Material
+                - **color** - The diffuse color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
                 - **opacity** - The Opacity Amount to set, 0.0-1.0 range where 1.0 = opaque and 0.0 = invisible
                 - **roughness** - The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
                 - **metallic** - The Metallic Amount to set, 0.0-1.0 range where 1.0 = max metallic and 0.0 = no metallic
@@ -156,7 +156,7 @@ void bindMaterialAlgo(module& m)
             Parameters:
                 - **parent** - Prim below which to define the Material
                 - **name** - Name of the Material
-                - **color** - The diffuse color of the Material
+                - **color** - The diffuse color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
                 - **opacity** - The Opacity Amount to set, 0.0-1.0 range where 1.0 = opaque and 0.0 = invisible
                 - **roughness** - The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
                 - **metallic** - The Metallic Amount to set, 0.0-1.0 range where 1.0 = max metallic and 0.0 = no metallic
@@ -181,7 +181,7 @@ void bindMaterialAlgo(module& m)
 
             Parameters:
                 - **prim** - Prim to define the material on. The prim's type will be set to ``UsdShade.Material``.
-                - **color** - The diffuse color of the Material
+                - **color** - The diffuse color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
                 - **opacity** - The Opacity Amount to set, 0.0-1.0 range where 1.0 = opaque and 0.0 = invisible
                 - **roughness** - The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
                 - **metallic** - The Metallic Amount to set, 0.0-1.0 range where 1.0 = max metallic and 0.0 = no metallic
@@ -284,7 +284,7 @@ void bindMaterialAlgo(module& m)
 
             Args:
                 material: The material prim
-                color: The emissive color
+                color: The emissive color. Components within 1e-6 below 0 are snapped to 0. There is no upper bound
 
             Returns:
                 Whether or not the emissive color was added to the material
@@ -306,7 +306,7 @@ void bindMaterialAlgo(module& m)
             Parameters:
                 - **stage** - The stage on which to define the Material
                 - **path** - The absolute prim path at which to define the Material
-                - **color** - The base color of the Material
+                - **color** - The base color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
                 - **opacity** - The Opacity Amount to set, 0.0-1.0 range where 1.0 = opaque and 0.0 = invisible
                 - **roughness** - The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
                 - **metallic** - The Metallic Amount to set, 0.0-1.0 range where 1.0 = max metallic and 0.0 = no metallic
@@ -333,7 +333,7 @@ void bindMaterialAlgo(module& m)
             Parameters:
                 - **parent** - Prim below which to define the Material
                 - **name** - Name of the Material
-                - **color** - The base color of the Material
+                - **color** - The base color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
                 - **opacity** - The Opacity Amount to set, 0.0-1.0 range where 1.0 = opaque and 0.0 = invisible
                 - **roughness** - The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
                 - **metallic** - The Metallic Amount to set, 0.0-1.0 range where 1.0 = max metallic and 0.0 = no metallic
@@ -358,7 +358,7 @@ void bindMaterialAlgo(module& m)
 
             Parameters:
                 - **prim** - Prim to define the material on. The prim's type will be set to ``UsdShade.Material``.
-                - **color** - The base color of the Material
+                - **color** - The base color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
                 - **opacity** - The Opacity Amount to set, 0.0-1.0 range where 1.0 = opaque and 0.0 = invisible
                 - **roughness** - The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
                 - **metallic** - The Metallic Amount to set, 0.0-1.0 range where 1.0 = max metallic and 0.0 = no metallic
@@ -500,7 +500,7 @@ void bindMaterialAlgo(module& m)
 
             Args:
                 material: The material prim
-                color: The emissive color
+                color: The emissive color. Each component must be in [0, 1]. Values within 1e-6 outside a bound are snapped onto it
                 luminance: The emissive luminance in ``cd/m^2`` (Nits). Must be at least 0.0 (no upper bound). Defaults to 1000.0, which is
                     roughly the brightness of an indoor LED light panel and produces a clearly visible emission in most scenes.
 
@@ -1021,7 +1021,7 @@ void bindMaterialAlgo(module& m)
                 Color is a complex topic in 3D rendering and providing utilities covering the full breadth of color science is beyond the scope of this
                 module. See this [MathWorks article](https://www.mathworks.com/help/images/understanding-color-spaces-and-color-space-conversion.html)
                 for a relatively brief introduction. If you need more specific color handling please use a dedicated color science library like
-                [OpenColorIO](https://opencolorio.org).
+                [OpenColorIO](https://opencolorio.org). Components within 1e-6 outside [0, 1] are snapped onto that bound.
 
             Args:
                 color: sRGB representation of a color to be translated to linear color space
@@ -1047,7 +1047,7 @@ void bindMaterialAlgo(module& m)
                 Color is a complex topic in 3D rendering and providing utilities covering the full breadth of color science is beyond the scope of this
                 module. See this [MathWorks article](https://www.mathworks.com/help/images/understanding-color-spaces-and-color-space-conversion.html)
                 for a relatively brief introduction. If you need more specific color handling please use a dedicated color science library like
-                [OpenColorIO](https://opencolorio.org).
+                [OpenColorIO](https://opencolorio.org). Components within 1e-6 outside [0, 1] are snapped onto that bound.
 
             Args:
                 color: linear representation of a color to be translated to sRGB color space

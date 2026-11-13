@@ -418,6 +418,112 @@ class MaterialAlgoTest(usdex.test.TestCase):
         self.assertTrue(Gf.IsClose(roundTripPurpleSrgb, purpleSrgb, 1e-6))
         self.assertTrue(Gf.IsClose(roundTripBlackSrgb, blackSrgb, 1e-6))
 
+    def testColorBoundTolerance(self):
+        def assertInUnitInterval(color):
+            for index in range(3):
+                self.assertGreaterEqual(color[index], 0.0)
+                self.assertLessEqual(color[index], 1.0)
+
+        stage = Usd.Stage.CreateInMemory()
+        usdex.core.configureStage(stage, self.defaultPrimName, self.defaultUpAxis, self.defaultLinearUnits, self.defaultAuthoringMetadata)
+        materials = UsdGeom.Scope.Define(stage, stage.GetDefaultPrim().GetPath().AppendChild(UsdUtils.GetMaterialsScopeName())).GetPrim()
+
+        black = usdex.core.sRgbToLinear(Gf.Vec3f(0.0, 0.0, 0.0))
+        white = usdex.core.sRgbToLinear(Gf.Vec3f(1.0, 1.0, 1.0))
+        endpoints = usdex.core.sRgbToLinear(Gf.Vec3f(0.0, 0.5, 1.0))
+        for color in (black, white, endpoints, usdex.core.linearToSrgb(Gf.Vec3f(0.0, 0.5, 1.0))):
+            assertInUnitInterval(color)
+        self.assertTrue(Gf.IsClose(black, Gf.Vec3f(0.0, 0.0, 0.0), 1e-6))
+        self.assertTrue(Gf.IsClose(white, Gf.Vec3f(1.0, 1.0, 1.0), 1e-6))
+
+        near = Gf.Vec3f(-1.0e-7, 0.25, 1.0 + 1.0e-7)
+        snapped = Gf.Vec3f(0.0, 0.25, 1.0)
+
+        material = usdex.core.definePreviewMaterial(materials, "NearPreview", near)
+        self.assertTrue(material)
+        shader = usdex.core.computeEffectivePreviewSurfaceShader(material)
+        # Exact equality: 1e-7 is inside the 1e-6 comparison tolerance, so IsClose would pass without snapping.
+        self.assertEqual(shader.GetInput("diffuseColor").Get(), snapped)
+
+        material = usdex.core.definePreviewMaterial(materials, "ConvertedPreview", endpoints)
+        self.assertTrue(material)
+        shader = usdex.core.computeEffectivePreviewSurfaceShader(material)
+        assertInUnitInterval(shader.GetInput("diffuseColor").Get())
+
+        material = usdex.core.definePbrMaterial(materials, "NearPbr", near)
+        self.assertTrue(material)
+        self.assertEqual(material.GetInput("color").Get(), snapped)
+
+        material = usdex.core.definePbrMaterial(materials, "ConvertedPbr", endpoints)
+        self.assertTrue(material)
+        assertInUnitInterval(material.GetInput("color").Get())
+
+        material = usdex.core.defineGlassPreviewMaterial(materials, "NearGlass", near)
+        self.assertTrue(material)
+        shader = usdex.core.computeEffectivePreviewSurfaceShader(material)
+        self.assertEqual(shader.GetInput("diffuseColor").Get(), snapped)
+
+        material = usdex.core.defineGlassPbrMaterial(materials, "NearGlassPbr", near)
+        self.assertTrue(material)
+        self.assertEqual(material.GetInput("color").Get(), snapped)
+
+        # Preview emission snaps only the lower bound. Values above 1 stay authored.
+        preview = usdex.core.definePreviewMaterial(materials, "PreviewEmission", Gf.Vec3f(0.2, 0.2, 0.2))
+        previewEmission = Gf.Vec3f(-1.0e-7, 2.0, 1.0 + 1.0e-7)
+        self.assertTrue(usdex.core.addEmissiveColorToPreviewMaterial(preview, previewEmission))
+        emissive = usdex.core.computeEffectivePreviewSurfaceShader(preview).GetInput("emissiveColor").Get()
+        self.assertEqual(emissive, Gf.Vec3f(0.0, previewEmission[1], previewEmission[2]))
+
+        self.assertTrue(usdex.core.addEmissiveColorToPreviewMaterial(preview, endpoints))
+        emissive = usdex.core.computeEffectivePreviewSurfaceShader(preview).GetInput("emissiveColor").Get()
+        for index in range(3):
+            self.assertGreaterEqual(emissive[index], 0.0)
+
+        pbr = usdex.core.definePbrMaterial(materials, "PbrEmission", Gf.Vec3f(0.2, 0.2, 0.2))
+        self.assertTrue(usdex.core.addEmissiveColorToPbrMaterial(pbr, near, 100.0))
+        self.assertEqual(pbr.GetInput("emissiveColor").Get(), snapped)
+        self.assertTrue(usdex.core.addEmissiveColorToPbrMaterial(pbr, endpoints, 100.0))
+        assertInUnitInterval(pbr.GetInput("emissiveColor").Get())
+
+        # These functions have no color range check. Values beyond the snap window are authored unchanged.
+        outside = Gf.Vec3f(-1.0e-5, 2.0, 1.0 + 1.0e-5)
+        material = usdex.core.definePreviewMaterial(materials, "OutsidePreview", outside)
+        self.assertTrue(material)
+        shader = usdex.core.computeEffectivePreviewSurfaceShader(material)
+        self.assertEqual(shader.GetInput("diffuseColor").Get(), outside)
+
+        material = usdex.core.definePbrMaterial(materials, "OutsidePbr", outside)
+        self.assertTrue(material)
+        self.assertEqual(material.GetInput("color").Get(), outside)
+
+        # 2e-6 and 1e-5 are outside the 1e-6 snap window, so the range check rejects them.
+        out_of_range = (
+            Gf.Vec3f(-2.0e-6, 0.0, 0.0),
+            Gf.Vec3f(1.0 + 2.0e-6, 0.0, 0.0),
+            Gf.Vec3f(-1.0e-5, 0.0, 0.0),
+            Gf.Vec3f(1.0 + 1.0e-5, 0.0, 0.0),
+        )
+        for color in out_of_range:
+            with usdex.test.ScopedDiagnosticChecker(self, [(Tf.TF_DIAGNOSTIC_RUNTIME_ERROR_TYPE, ".*Color value .* is outside range")]):
+                self.assertFalse(usdex.core.defineGlassPreviewMaterial(materials, "BadGlass", color))
+
+        # 2e-6 and 1e-5 are outside the 1e-6 snap window. Preview emission rejects only the lower side.
+        previewBelowZero = r".*each component must be at least 0 \(no upper bound\)."
+        pbrBelowZero = r".*each component must be at least 0\.0\."
+        above_one = ".*each component must be at most 1.0."
+        with usdex.test.ScopedDiagnosticChecker(self, [(Tf.TF_DIAGNOSTIC_RUNTIME_ERROR_TYPE, previewBelowZero)]):
+            self.assertFalse(usdex.core.addEmissiveColorToPreviewMaterial(preview, Gf.Vec3f(-2.0e-6, 1.0, 0.0)))
+        with usdex.test.ScopedDiagnosticChecker(self, [(Tf.TF_DIAGNOSTIC_RUNTIME_ERROR_TYPE, previewBelowZero)]):
+            self.assertFalse(usdex.core.addEmissiveColorToPreviewMaterial(preview, Gf.Vec3f(-1.0e-5, 1.0, 0.0)))
+        with usdex.test.ScopedDiagnosticChecker(self, [(Tf.TF_DIAGNOSTIC_RUNTIME_ERROR_TYPE, pbrBelowZero)]):
+            self.assertFalse(usdex.core.addEmissiveColorToPbrMaterial(pbr, Gf.Vec3f(-2.0e-6, 1.0, 0.0), 100.0))
+        with usdex.test.ScopedDiagnosticChecker(self, [(Tf.TF_DIAGNOSTIC_RUNTIME_ERROR_TYPE, above_one)]):
+            self.assertFalse(usdex.core.addEmissiveColorToPbrMaterial(pbr, Gf.Vec3f(1.0 + 2.0e-6, 1.0, 0.0), 100.0))
+        with usdex.test.ScopedDiagnosticChecker(self, [(Tf.TF_DIAGNOSTIC_RUNTIME_ERROR_TYPE, above_one)]):
+            self.assertFalse(usdex.core.addEmissiveColorToPbrMaterial(pbr, Gf.Vec3f(1.0 + 1.0e-5, 1.0, 0.0), 100.0))
+
+        self.assertIsValidUsd(stage)
+
     def testAddPreviewMaterialInterface(self):
         stage = Usd.Stage.CreateInMemory()
         usdex.core.configureStage(stage, self.defaultPrimName, self.defaultUpAxis, self.defaultLinearUnits, self.defaultAuthoringMetadata)
@@ -1961,15 +2067,19 @@ class DefinePbrMaterialTest(PreviewMaterialHelpersMixin, usdex.test.DefineFuncti
         material = usdex.core.definePbrMaterial(materials, "Test", Gf.Vec3f(0.0, 0.5, 1.0), opacity=0.2, roughness=0.3, metallic=0.4)
         self.assertTrue(material)
 
+        colorInput = material.GetInput("color")
         assertLimitMetadata(
             self,
-            material.GetInput("color"),
+            colorInput,
             {
-                "uimin": "0, 0, 0",
-                "uimax": "1, 1, 1",
+                "uisoftmin": "0, 0, 0",
+                "uisoftmax": "1, 1, 1",
             },
-            {"hard": {"minimum": Gf.Vec3f(0.0, 0.0, 0.0), "maximum": Gf.Vec3f(1.0, 1.0, 1.0)}},
+            {"soft": {"minimum": Gf.Vec3f(0.0, 0.0, 0.0), "maximum": Gf.Vec3f(1.0, 1.0, 1.0)}},
         )
+        self.assertFalse(colorInput.HasSdrMetadataByKey("uimin"))
+        self.assertFalse(colorInput.HasSdrMetadataByKey("uimax"))
+        self.assertNotIn("hard", colorInput.GetAttr().GetMetadata("limits"))
         assertLimitMetadata(
             self,
             material.GetInput("opacity"),
@@ -2072,19 +2182,31 @@ class DefinePbrMaterialTest(PreviewMaterialHelpersMixin, usdex.test.DefineFuncti
 
             hints = inputProperty.GetHints()
             limits = interfaceInput.GetAttr().GetMetadata("limits")
+            # definePbrMaterial stores base_color's [0, 1] range as soft limits and authors no hard limits.
+            colorLimitsAreSoft = openPbrInputName == "base_color"
 
             self.assertFalse(interfaceInput.HasSdrMetadataByKey("default"))
             for key, expectedValue in hints.items():
-                self.assertTrue(interfaceInput.HasSdrMetadataByKey(key), msg=f"Missing {key} on {interfaceInputName}")
-                assertMetadataValueIsClose(interfaceInput.GetSdrMetadataByKey(key), expectedValue)
-                if key == "uimin":
+                interfaceKey = key
+                if colorLimitsAreSoft and key == "uimin":
+                    interfaceKey = "uisoftmin"
+                elif colorLimitsAreSoft and key == "uimax":
+                    interfaceKey = "uisoftmax"
+                self.assertTrue(interfaceInput.HasSdrMetadataByKey(interfaceKey), msg=f"Missing {interfaceKey} on {interfaceInputName}")
+                assertMetadataValueIsClose(interfaceInput.GetSdrMetadataByKey(interfaceKey), expectedValue)
+                if interfaceKey == "uimin":
                     assertMetadataValueIsClose(limits["hard"]["minimum"], expectedValue)
-                elif key == "uimax":
+                elif interfaceKey == "uimax":
                     assertMetadataValueIsClose(limits["hard"]["maximum"], expectedValue)
-                elif key == "uisoftmin":
+                elif interfaceKey == "uisoftmin":
                     assertMetadataValueIsClose(limits["soft"]["minimum"], expectedValue)
-                elif key == "uisoftmax":
+                elif interfaceKey == "uisoftmax":
                     assertMetadataValueIsClose(limits["soft"]["maximum"], expectedValue)
+
+            if colorLimitsAreSoft:
+                self.assertFalse(interfaceInput.HasSdrMetadataByKey("uimin"))
+                self.assertFalse(interfaceInput.HasSdrMetadataByKey("uimax"))
+                self.assertNotIn("hard", limits)
 
         self.assertIsValidUsd(stage)
 
@@ -2497,7 +2619,7 @@ class DefinePbrMaterialTest(PreviewMaterialHelpersMixin, usdex.test.DefineFuncti
 
         # Invalid emissive color (negative component)
         with usdex.test.ScopedDiagnosticChecker(
-            self, [(Tf.TF_DIAGNOSTIC_RUNTIME_ERROR_TYPE, ".*Color value .* is invalid: each component must be at least 0 \(no upper bound\).")]
+            self, [(Tf.TF_DIAGNOSTIC_RUNTIME_ERROR_TYPE, ".*Color value .* is invalid: each component must be at least 0\.0\.")]
         ):
             result = usdex.core.addEmissiveColorToPbrMaterial(material, Gf.Vec3f(-1.0, 1.0, 0.0), 100.0)
         self.assertFalse(result)

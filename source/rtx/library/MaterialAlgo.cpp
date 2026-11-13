@@ -18,6 +18,8 @@
 #include <pxr/usd/usd/attributeLimits.h>
 #endif
 
+#include <optional>
+
 using namespace pxr;
 
 namespace
@@ -96,6 +98,32 @@ TF_DEFINE_PRIVATE_TOKENS(
     ((materialMetallicTexture, "MetallicTexture"))
     ((materialEmissiveTexture, "EmissiveTexture"))
 );
+
+//! Snap color components that fall just outside a bound onto that bound.
+//!
+//! `GfColorSpace` can return about -1e-8 for a channel that is exactly 0, and a similar error above 1.
+//! A component is snapped when it is strictly within 1e-6 of a bound. A component exactly 1e-6 outside stays out of range.
+//! An empty bound is ignored, so Preview emission can snap the lower bound only.
+//!
+//! @param color The color to snap, modified in place
+//! @param minimum The lower bound. Empty leaves that side unbounded
+//! @param maximum The upper bound. Empty leaves that side unbounded
+void snapColorToBounds(GfVec3f& color, std::optional<float> minimum, std::optional<float> maximum = std::nullopt)
+{
+    const float epsilon = 1e-6f;
+    for (int i = 0; i < 3; ++i)
+    {
+        float& component = color[i];
+        if (minimum && component < *minimum && component > *minimum - epsilon)
+        {
+            component = *minimum;
+        }
+        else if (maximum && component > *maximum && component < *maximum + epsilon)
+        {
+            component = *maximum;
+        }
+    }
+}
 
 void setFractionalOpacity(UsdStagePtr stage, bool isOn = true)
 {
@@ -226,8 +254,11 @@ void setLimitMetadata(
     }
 
     const UsdAttribute attr = input.GetAttr();
-    input.SetSdrMetadataByKey(_tokens->uiMin, getSdrMetadataValueString(min));
-    setHardMinimum(attr, min);
+    if (!min.IsEmpty())
+    {
+        input.SetSdrMetadataByKey(_tokens->uiMin, getSdrMetadataValueString(min));
+        setHardMinimum(attr, min);
+    }
     if (!max.IsEmpty())
     {
         input.SetSdrMetadataByKey(_tokens->uiMax, getSdrMetadataValueString(max));
@@ -592,8 +623,12 @@ UsdShadeMaterial usdex::rtx::definePbrMaterial(
     const float metallic
 )
 {
+    // Snap float error onto [0, 1] before the shader and the material interface are authored.
+    GfVec3f colorToAuthor = color;
+    snapColorToBounds(colorToAuthor, 0.0f, 1.0f);
+
     // Define the Preview Material first, as it validates the same set of criteria
-    UsdShadeMaterial material = usdex::core::definePreviewMaterial(stage, path, color, opacity, roughness, metallic);
+    UsdShadeMaterial material = usdex::core::definePreviewMaterial(stage, path, colorToAuthor, opacity, roughness, metallic);
     if (!material)
     {
         // Do not report the reason as the function we called will have already logged the diagnostic for us.
@@ -617,13 +652,15 @@ UsdShadeMaterial usdex::rtx::definePbrMaterial(
     UsdShadeInput materialRoughnessInput = material.CreateInput(_tokens->materialRoughness, SdfValueTypeNames->Float);
     UsdShadeInput materialMetallicInput = material.CreateInput(_tokens->materialMetallic, SdfValueTypeNames->Float);
 
-    // Set limit metadata on the material interface
-    // We would copy this metadata from the connected MDL shader inputs, however the Sdr registry for MDL shaders may not be available.
-    // Instead we author the same values that are enforced within this function.
+    // Set limit metadata on the material interface.
+    // The MDL Sdr registry may not be available, so these values mirror the bounds enforced by this function.
+    // Color accepts values outside [0, 1], matching OmniPBR, so this input carries soft limits only.
     setLimitMetadata(
         materialColorInput, /* input */
-        VtValue(GfVec3f(0.0f, 0.0f, 0.0f)), /* min */
-        VtValue(GfVec3f(1.0f, 1.0f, 1.0f)) /* max */
+        VtValue(), /* min */
+        VtValue(), /* max */
+        VtValue(GfVec3f(0.0f, 0.0f, 0.0f)), /* softMin */
+        VtValue(GfVec3f(1.0f, 1.0f, 1.0f)) /* softMax */
     );
     setLimitMetadata(
         materialOpacityInput, /* input */
@@ -642,7 +679,7 @@ UsdShadeMaterial usdex::rtx::definePbrMaterial(
     );
 
     // Set the supplied values on the material interface
-    materialColorInput.Set(color);
+    materialColorInput.Set(colorToAuthor);
     materialOpacityInput.Set(opacity);
     materialRoughnessInput.Set(roughness);
     materialMetallicInput.Set(metallic);
@@ -739,7 +776,21 @@ bool usdex::rtx::addEmissiveColorToPbrMaterial(UsdShadeMaterial& material, const
         return false;
     }
 
-    if (color[0] > 1.0 || color[1] > 1.0 || color[2] > 1.0)
+    // RTX emission is limited to [0, 1]. Snap float error onto that range before the range checks.
+    GfVec3f colorToAuthor = color;
+    snapColorToBounds(colorToAuthor, 0.0f, 1.0f);
+    if (colorToAuthor[0] < 0.0f || colorToAuthor[1] < 0.0f || colorToAuthor[2] < 0.0f)
+    {
+        const std::string
+            r = TfStringPrintf("Color value (%f, %f, %f) is invalid: each component must be at least 0.0.", color[0], color[1], color[2]);
+        TF_RUNTIME_ERROR(
+            "Unable to add emissive color to PBR material at \"%s\" due to an invalid shader parameter value: %s",
+            material.GetPath().GetAsString().c_str(),
+            r.c_str()
+        );
+        return false;
+    }
+    if (colorToAuthor[0] > 1.0f || colorToAuthor[1] > 1.0f || colorToAuthor[2] > 1.0f)
     {
         const std::string r = TfStringPrintf("Color value (%f, %f, %f) is invalid: each component must be at most 1.0.", color[0], color[1], color[2]);
         TF_RUNTIME_ERROR(
@@ -760,7 +811,7 @@ bool usdex::rtx::addEmissiveColorToPbrMaterial(UsdShadeMaterial& material, const
         return false;
     }
 
-    if (!usdex::core::addEmissiveColorToPreviewMaterial(material, color))
+    if (!usdex::core::addEmissiveColorToPreviewMaterial(material, colorToAuthor))
     {
         // Do not report the reason as the function we called will have already logged the diagnostic for us.
         return false;
@@ -789,7 +840,7 @@ bool usdex::rtx::addEmissiveColorToPbrMaterial(UsdShadeMaterial& material, const
     );
 
     // Set the supplied values on the material interface
-    materialEmissiveColorInput.Set(color);
+    materialEmissiveColorInput.Set(colorToAuthor);
     materialEmissiveEnableInput.Set(true);
     materialEmissiveIntensityInput.Set(intensity);
 
@@ -1086,8 +1137,12 @@ UsdShadeMaterial usdex::rtx::defineGlassMaterial(
     const float roughness
 )
 {
+    // Snap float error onto [0, 1] before defineGlassPreviewMaterial validates and before the interface is authored.
+    GfVec3f colorToAuthor = color;
+    snapColorToBounds(colorToAuthor, 0.0f, 1.0f);
+
     // Define the Preview Material first -- it validates location, parameter ranges, and creates the UPS shader network
-    UsdShadeMaterial material = usdex::core::defineGlassPreviewMaterial(stage, path, color, indexOfRefraction, roughness);
+    UsdShadeMaterial material = usdex::core::defineGlassPreviewMaterial(stage, path, colorToAuthor, indexOfRefraction, roughness);
     if (!material)
     {
         return UsdShadeMaterial();
@@ -1136,7 +1191,7 @@ UsdShadeMaterial usdex::rtx::defineGlassMaterial(
     );
 
     // Set the supplied values on the material interface
-    materialColorInput.Set(color);
+    materialColorInput.Set(colorToAuthor);
     materialIorInput.Set(indexOfRefraction);
     materialRoughnessInput.Set(roughness);
     materialOpacityInput.Set(0.2f);

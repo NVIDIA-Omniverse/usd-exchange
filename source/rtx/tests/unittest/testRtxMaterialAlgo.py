@@ -172,11 +172,14 @@ class MaterialAlgoTest(usdex.test.TestCase):
             self,
             shaderInput,
             {
-                "uimin": "0, 0, 0",
-                "uimax": "1, 1, 1",
+                "uisoftmin": "0, 0, 0",
+                "uisoftmax": "1, 1, 1",
             },
-            {"hard": {"minimum": Gf.Vec3f(0.0, 0.0, 0.0), "maximum": Gf.Vec3f(1.0, 1.0, 1.0)}},
+            {"soft": {"minimum": Gf.Vec3f(0.0, 0.0, 0.0), "maximum": Gf.Vec3f(1.0, 1.0, 1.0)}},
         )
+        self.assertFalse(shaderInput.HasSdrMetadataByKey("uimin"))
+        self.assertFalse(shaderInput.HasSdrMetadataByKey("uimax"))
+        self.assertNotIn("hard", shaderInput.GetAttr().GetMetadata("limits"))
 
         # The Material Interface should include a Float named "Opacity" that holds the specified value
         shaderInput = material.GetInput("opacity")
@@ -998,7 +1001,7 @@ class MaterialAlgoTest(usdex.test.TestCase):
             emissive_color = Gf.Vec3f(-1.0, 1.0, 0.0)
             emissive_intensity = 100.0
             with usdex.test.ScopedDiagnosticChecker(
-                self, [(Tf.TF_DIAGNOSTIC_RUNTIME_ERROR_TYPE, r".*Color value .* is invalid: each component must be at least 0 \(no upper bound\).")]
+                self, [(Tf.TF_DIAGNOSTIC_RUNTIME_ERROR_TYPE, r".*Color value .* is invalid: each component must be at least 0\.0\.")]
             ):
                 result = usdex.rtx.addEmissiveColorToPbrMaterial(matPrim, emissive_color, emissive_intensity)
             self.assertFalse(result)
@@ -1262,6 +1265,63 @@ class MaterialAlgoTest(usdex.test.TestCase):
         self.assertFalse(shaderInput)
 
         expected = MaterialAlgoTest.getExpectedResolveDiagMsgs((1, "OmniPBR.mdl"))
+        with usdex.test.ScopedDiagnosticChecker(self, expected):
+            self.assertIsValidUsd(stage, issuePredicates=self.allowedIssuePredicates())
+
+    def testColorBoundTolerance(self):
+        def assertInUnitInterval(color):
+            for index in range(3):
+                self.assertGreaterEqual(color[index], 0.0)
+                self.assertLessEqual(color[index], 1.0)
+
+        stage = Usd.Stage.CreateInMemory()
+        usdex.core.configureStage(stage, self.defaultPrimName, self.defaultUpAxis, self.defaultLinearUnits, self.defaultAuthoringMetadata)
+        materials = stage.GetDefaultPrim().GetPath().AppendChild(UsdUtils.GetMaterialsScopeName())
+        UsdGeom.Scope.Define(stage, materials)
+
+        near = Gf.Vec3f(-1.0e-7, 0.25, 1.0 + 1.0e-7)
+        snapped = Gf.Vec3f(0.0, 0.25, 1.0)
+        endpoints = usdex.core.sRgbToLinear(Gf.Vec3f(0.0, 0.5, 1.0))
+
+        # 2e-6 and 1e-5 are outside the 1e-6 snap window, so the range check rejects them.
+        out_of_range = (
+            Gf.Vec3f(-2.0e-6, 0.0, 0.0),
+            Gf.Vec3f(1.0 + 2.0e-6, 0.0, 0.0),
+            Gf.Vec3f(-1.0e-5, 0.0, 0.0),
+            Gf.Vec3f(1.0 + 1.0e-5, 0.0, 0.0),
+        )
+        for color in out_of_range:
+            with usdex.test.ScopedDiagnosticChecker(self, [(Tf.TF_DIAGNOSTIC_RUNTIME_ERROR_TYPE, ".*Color value .* is outside range")]):
+                self.assertFalse(usdex.rtx.defineGlassMaterial(stage, materials.AppendChild("BadGlass"), color))
+
+        material = usdex.rtx.definePbrMaterial(stage, materials.AppendChild("NearPbr"), near)
+        self.assertTrue(material)
+        # Exact equality: 1e-7 is inside the 1e-6 comparison tolerance, so IsClose would pass without snapping.
+        self.assertEqual(material.GetInput("color").Get(), snapped)
+
+        self.assertTrue(usdex.rtx.addEmissiveColorToPbrMaterial(material, near, 100.0))
+        self.assertEqual(material.GetInput("emissiveColor").Get(), snapped)
+        self.assertTrue(usdex.rtx.addEmissiveColorToPbrMaterial(material, endpoints, 100.0))
+        assertInUnitInterval(material.GetInput("emissiveColor").Get())
+
+        # 2e-6 and 1e-5 are outside the 1e-6 snap window, so both sides are rejected.
+        below_zero = r".*each component must be at least 0\.0\."
+        above_one = ".*each component must be at most 1.0."
+        with usdex.test.ScopedDiagnosticChecker(self, [(Tf.TF_DIAGNOSTIC_RUNTIME_ERROR_TYPE, below_zero)]):
+            self.assertFalse(usdex.rtx.addEmissiveColorToPbrMaterial(material, Gf.Vec3f(-2.0e-6, 1.0, 0.0), 100.0))
+        with usdex.test.ScopedDiagnosticChecker(self, [(Tf.TF_DIAGNOSTIC_RUNTIME_ERROR_TYPE, below_zero)]):
+            self.assertFalse(usdex.rtx.addEmissiveColorToPbrMaterial(material, Gf.Vec3f(-1.0e-5, 1.0, 0.0), 100.0))
+        with usdex.test.ScopedDiagnosticChecker(self, [(Tf.TF_DIAGNOSTIC_RUNTIME_ERROR_TYPE, above_one)]):
+            self.assertFalse(usdex.rtx.addEmissiveColorToPbrMaterial(material, Gf.Vec3f(1.0 + 2.0e-6, 1.0, 0.0), 100.0))
+        with usdex.test.ScopedDiagnosticChecker(self, [(Tf.TF_DIAGNOSTIC_RUNTIME_ERROR_TYPE, above_one)]):
+            self.assertFalse(usdex.rtx.addEmissiveColorToPbrMaterial(material, Gf.Vec3f(1.0 + 1.0e-5, 1.0, 0.0), 100.0))
+
+        glass = usdex.rtx.defineGlassMaterial(stage, materials.AppendChild("NearGlass"), near)
+        self.assertTrue(glass)
+        self.assertEqual(glass.GetInput("color").Get(), snapped)
+
+        # Validation walks prims in path order, so NearGlass is reported before NearPbr.
+        expected = self.getExpectedResolveDiagMsgs((1, "OmniGlass.mdl"), (1, "OmniPBR.mdl"))
         with usdex.test.ScopedDiagnosticChecker(self, expected):
             self.assertIsValidUsd(stage, issuePredicates=self.allowedIssuePredicates())
 
