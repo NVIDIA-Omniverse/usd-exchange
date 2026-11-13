@@ -135,7 +135,7 @@ void bindMaterialAlgo(module& m)
             Parameters:
                 - **stage** - The stage on which to define the Material
                 - **path** - The absolute prim path at which to define the Material
-                - **color** - The diffuse color of the Material
+                - **color** - The diffuse color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
                 - **opacity** - The Opacity Amount to set, 0.0-1.0 range where 1.0 = opaque and 0.0 = invisible.
                   Enable Opacity is set to true and Fractional Opacity is enabled in the RT renderer
                 - **roughness** - The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
@@ -162,7 +162,7 @@ void bindMaterialAlgo(module& m)
             Parameters:
                 - **parent** - Prim below which to define the Material
                 - **name** - Name of the Material
-                - **color** - The diffuse color of the Material
+                - **color** - The diffuse color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
                 - **opacity** - The Opacity Amount to set. When less than 1.0, Enable Opacity is set to true and Fractional Opacity is enabled in the RT renderer
                 - **roughness** - The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
                 - **metallic** - The Metallic Amount to set, 0.0-1.0 range where 1.0 = max metallic and 0.0 = no metallic
@@ -186,7 +186,7 @@ void bindMaterialAlgo(module& m)
 
             Parameters:
                 - **prim** - Prim to define the Material on
-                - **color** - The diffuse color of the Material
+                - **color** - The diffuse color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
                 - **opacity** - The Opacity Amount to set. When less than 1.0, Enable Opacity is set to true and Fractional Opacity is enabled in the RT renderer
                 - **roughness** - The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
                 - **metallic** - The Metallic Amount to set, 0.0-1.0 range where 1.0 = max metallic and 0.0 = no metallic
@@ -208,7 +208,7 @@ void bindMaterialAlgo(module& m)
 
             Args:
                 material: The UsdShade.Material prim to add the color
-                color: The emissive color
+                color: The emissive color. Each component must be in [0, 1]. Values within 1e-6 outside a bound are snapped onto it
                 intensity: The intensity of the emissive color
             Returns:
                 Whether or not the color was added to the material

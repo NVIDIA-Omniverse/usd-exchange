@@ -144,7 +144,7 @@ USDEX_API pxr::UsdShadeShader computeEffectiveMtlxSurfaceShader(const pxr::UsdSh
 //!
 //! @param stage The stage on which to define the Material
 //! @param path The absolute prim path at which to define the Material
-//! @param color The diffuse color of the Material
+//! @param color The diffuse color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
 //! @param opacity The Opacity Amount to set, 0.0-1.0 range where 1.0 = opaque and 0.0 = invisible
 //! @param roughness The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
 //! @param metallic The Metallic Amount to set, 0.0-1.0 range where 1.0 = max metallic and 0.0 = no metallic
@@ -166,7 +166,7 @@ USDEX_API pxr::UsdShadeMaterial definePreviewMaterial(
 //!
 //! @param parent Prim below which to define the Material
 //! @param name Name of the Material
-//! @param color The diffuse color of the Material
+//! @param color The diffuse color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
 //! @param opacity The Opacity Amount to set, 0.0-1.0 range where 1.0 = opaque and 0.0 = invisible
 //! @param roughness The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
 //! @param metallic The Metallic Amount to set, 0.0-1.0 range where 1.0 = max metallic and 0.0 = no metallic
@@ -185,7 +185,7 @@ USDEX_API pxr::UsdShadeMaterial definePreviewMaterial(
 //! This is an overloaded member function, provided for convenience. It differs from the above function only in what arguments it accepts.
 //!
 //! @param prim Prim to define the material on. The prim's type will be set to `UsdShadeMaterial`.
-//! @param color The diffuse color of the Material
+//! @param color The diffuse color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
 //! @param opacity The Opacity Amount to set, 0.0-1.0 range where 1.0 = opaque and 0.0 = invisible
 //! @param roughness The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
 //! @param metallic The Metallic Amount to set, 0.0-1.0 range where 1.0 = max metallic and 0.0 = no metallic
@@ -264,7 +264,7 @@ USDEX_API pxr::UsdShadeMaterial defineGlassPreviewMaterial(
 //! It is expected that the material was created by `definePreviewMaterial()`
 //!
 //! @param material The material prim
-//! @param color The emissive color
+//! @param color The emissive color. Components within 1e-6 below 0 are snapped to 0. There is no upper bound
 //! @returns Whether or not the emissive color was added to the material
 USDEX_API bool addEmissiveColorToPreviewMaterial(pxr::UsdShadeMaterial& material, const pxr::GfVec3f& color);
 
@@ -473,7 +473,7 @@ USDEX_API bool removeMaterialInterface(pxr::UsdShadeMaterial& material, bool bak
 //!
 //! @param stage The stage on which to define the Material
 //! @param path The absolute prim path at which to define the Material
-//! @param color The base color of the Material
+//! @param color The base color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
 //! @param opacity The Opacity Amount to set, 0.0-1.0 range where 1.0 = opaque and 0.0 = invisible
 //! @param roughness The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
 //! @param metallic The Metallic Amount to set, 0.0-1.0 range where 1.0 = max metallic and 0.0 = no metallic
@@ -493,7 +493,7 @@ USDEX_API pxr::UsdShadeMaterial definePbrMaterial(
 //!
 //! @param parent Prim below which to define the Material
 //! @param name Name of the Material
-//! @param color The base color of the Material
+//! @param color The base color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
 //! @param opacity The Opacity Amount to set, 0.0-1.0 range where 1.0 = opaque and 0.0 = invisible
 //! @param roughness The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
 //! @param metallic The Metallic Amount to set, 0.0-1.0 range where 1.0 = max metallic and 0.0 = no metallic
@@ -512,7 +512,7 @@ USDEX_API pxr::UsdShadeMaterial definePbrMaterial(
 //! This is an overloaded member function, provided for convenience. It differs from the above function only in what arguments it accepts.
 //!
 //! @param prim Prim to define the material on. The prim's type will be set to `UsdShadeMaterial`.
-//! @param color The base color of the Material
+//! @param color The base color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
 //! @param opacity The Opacity Amount to set, 0.0-1.0 range where 1.0 = opaque and 0.0 = invisible
 //! @param roughness The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
 //! @param metallic The Metallic Amount to set, 0.0-1.0 range where 1.0 = max metallic and 0.0 = no metallic
@@ -538,7 +538,7 @@ USDEX_API pxr::UsdShadeMaterial definePbrMaterial(
 //! input, so the universal render context only receives the emissive color (without luminance scaling).
 //!
 //! @param material The material prim
-//! @param color The emissive color
+//! @param color The emissive color. Each component must be in [0, 1]. Values within 1e-6 outside a bound are snapped onto it
 //! @param luminance The emissive luminance in `cd/m^2` (Nits). Must be at least 0.0 (no upper bound). Defaults to 1000.0, which is roughly the
 //!     brightness of an indoor LED light panel and produces a clearly visible emission in most scenes.
 //! @returns Whether or not the emissive color was added to the material
@@ -766,6 +766,8 @@ USDEX_API const pxr::TfToken& getColorSpaceToken(ColorSpace value);
 //! relatively brief introduction. If you need more specific color handling please use a dedicated color science library like
 //! [OpenColorIO](https://opencolorio.org).
 //!
+//! @note Components within 1e-6 outside [0, 1] are snapped onto that bound, so a channel of exactly 0 or 1 stays inside the unit interval.
+//!
 //! @param color sRGB representation of a color to be translated to linear color space
 //! @returns The translated color in linear color space
 USDEX_API pxr::GfVec3f sRgbToLinear(const pxr::GfVec3f& color);
@@ -780,6 +782,8 @@ USDEX_API pxr::GfVec3f sRgbToLinear(const pxr::GfVec3f& color);
 //! module. See this [MathWorks article](https://www.mathworks.com/help/images/understanding-color-spaces-and-color-space-conversion.html) for a
 //! relatively brief introduction. If you need more specific color handling please use a dedicated color science library like
 //! [OpenColorIO](https://opencolorio.org).
+//!
+//! @note Components within 1e-6 outside [0, 1] are snapped onto that bound, so a channel of exactly 0 or 1 stays inside the unit interval.
 //!
 //! @param color linear representation of a color to be translated to sRGB color space
 //! @returns The color in sRGB color space

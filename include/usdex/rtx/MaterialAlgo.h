@@ -107,7 +107,7 @@ USDEX_RTX_API pxr::UsdShadeShader computeEffectiveMdlSurfaceShader(const pxr::Us
 //!
 //! @param stage The stage on which to define the Material
 //! @param path The absolute prim path at which to define the Material
-//! @param color The diffuse color of the Material
+//! @param color The diffuse color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
 //! @param opacity The Opacity Amount to set, 0.0-1.0 range where 1.0 = opaque and 0.0 = invisible.
 //! Enable Opacity will be set to true and Fractional Opacity will be enabled in the RT renderer.
 //! @param roughness The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
@@ -131,7 +131,7 @@ USDEX_RTX_API pxr::UsdShadeMaterial definePbrMaterial(
 //!
 //! @param parent Prim below which to define the Material
 //! @param name Name of the Material
-//! @param color The diffuse color of the Material
+//! @param color The diffuse color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
 //! @param opacity The Opacity Amount to set, 0.0-1.0 range where 1.0 = opaque and 0.0 = invisible.
 //! Enable Opacity will be set to true and Fractional Opacity will be enabled in the RT renderer.
 //! @param roughness The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
@@ -154,7 +154,7 @@ USDEX_RTX_API pxr::UsdShadeMaterial definePbrMaterial(
 //! Once the RTX Renderer supports OpenPBR or MaterialX shaders we may change the implementation to author those shaders instead of MDL.
 //!
 //! @param prim Prim to define the Material on
-//! @param color The diffuse color of the Material
+//! @param color The diffuse color of the Material. Components within 1e-6 outside [0, 1] are snapped onto that bound
 //! @param opacity The Opacity Amount to set, 0.0-1.0 range where 1.0 = opaque and 0.0 = invisible.
 //! Enable Opacity will be set to true and Fractional Opacity will be enabled in the RT renderer.
 //! @param roughness The Roughness Amount to set, 0.0-1.0 range where 1.0 = flat and 0.0 = glossy
@@ -173,7 +173,7 @@ USDEX_RTX_API pxr::UsdShadeMaterial definePbrMaterial(
 //! It is expected that the material was created by `usdex::rtx::definePbrMaterial()`.
 //!
 //! @param material The UsdShadeMaterial prim to add the color
-//! @param color The emissive color
+//! @param color The emissive color. Each component must be in [0, 1]. Values within 1e-6 outside a bound are snapped onto it
 //! @param intensity The intensity of the emissive color
 //! @returns Whether or not the color was added to the material
 USDEX_RTX_API bool addEmissiveColorToPbrMaterial(pxr::UsdShadeMaterial& material, const pxr::GfVec3f& color, const float intensity = 1000.0f);

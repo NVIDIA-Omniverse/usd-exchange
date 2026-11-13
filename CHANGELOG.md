@@ -4,6 +4,11 @@
 
 ### Fixes
 
+- Fixed material color helpers to accept `sRgbToLinear` output that lands just outside a bound
+  - Components within `1e-6` outside a bound are snapped onto it before validation and authoring. Where a bound check already exists, values further outside are still rejected
+  - Preview emission still has no upper bound. OpenPBR emission stays within `[0, 1]`
+  - `sRgbToLinear` and `linearToSrgb` apply the same snap, so a channel of `0` or `1` stays inside the unit interval
+- Fixed `definePbrMaterial` to author soft `[0, 1]` limits on the `color` interface input, with no hard limits
 - Fixed `getLocalTransform`, `getLocalTransformComponents` & `getLocalTransformComponentsQuat` returning identity values for xformOps that are not of
   the default precision (e.g. a `double3` scale or a `float3` translate), including those that `setLocalTransform` authored values on
 - Fixed `setLocalTransform` failing when the prim already has a rotate xformOp with a different rotation order
@@ -20,6 +25,15 @@
   - The modules locate the OpenUSD libraries the same way OpenUSD's own modules do, via `PXR_USD_WINDOWS_DLL_PATH` or `PATH`
 - Fixed `createConstantPrimvar` & `setConstantPrimvar` authoring `float` primvars from Python `int` values when the bindings are built with pybind11 3
 - Fixed `setConstantPrimvar` with an `int` time choosing the `float` overload for an `int` value when the bindings are built with pybind11 2
+
+## RTX
+
+### Fixes
+
+- Fixed material color helpers to accept `sRgbToLinear` output that lands just outside a bound
+  - Components within `1e-6` outside a bound are snapped onto it in `definePbrMaterial`, `addEmissiveColorToPbrMaterial` & `defineGlassMaterial` before validation and authoring. Where a bound check already exists, values further outside are still rejected
+  - Emissive color stays within `[0, 1]`, and emissive intensity still has no upper bound
+- Fixed `definePbrMaterial` to author soft `[0, 1]` limits on the `color` interface input, with no hard limits
 
 ## Dev Tools
 
