@@ -895,7 +895,23 @@ class PreviewMaterialHelpersMixin:
         textureReader = UsdShade.Shader(material.GetPrim().GetChild(textureReaderName))
         self.assertTrue(textureReader)
         self.assertEqual(textureReader.GetShaderId(), "UsdUVTexture")
-        self.assertEqual(textureReader.GetInput("file").GetAttr().Get().path, texture)
+        fileInput = textureReader.GetInput("file")
+
+        # A connected outputs:mtlx:surface marks a PBR material. Preview materials have only the universal surface output.
+        mtlxOutput = material.GetSurfaceOutput("mtlx")
+        isPbr = bool(mtlxOutput) and mtlxOutput.HasConnectedSource()
+        if isPbr:
+            self.assertTrue(fileInput.HasConnectedSource())
+            # PBR helpers connect inputs:file to the Material Interface and leave no authored value.
+            self.assertFalse(fileInput.GetAttr().HasAuthoredValue())
+            source, sourceName, sourceType = fileInput.GetConnectedSource()
+            self.assertEqual(sourceType, UsdShade.AttributeType.Input)
+            self.assertEqual(source.GetInput(sourceName), material.GetInput(textureReaderName))
+            self.assertEqual(material.GetInput(textureReaderName).Get().path, texture)
+        else:
+            self.assertFalse(fileInput.HasConnectedSource())
+            self.assertEqual(fileInput.GetAttr().Get().path, texture)
+
         self.assertEqual(textureReader.GetInput("sourceColorSpace").GetAttr().Get(), usdex.core.getColorSpaceToken(colorSpace))
         # fallback is a float4 with a solid alpha channel
         self.assertEqual(textureReader.GetInput("fallback").GetAttr().Get(), Gf.Vec4f(fallbackColor[0], fallbackColor[1], fallbackColor[2], 1.0))
@@ -2994,12 +3010,13 @@ class DefinePbrMaterialTest(PreviewMaterialHelpersMixin, usdex.test.DefineFuncti
         self.assertTrue(material)
 
         class TextureInfo:
-            def __init__(self, texture, func, shaderName, shaderId, colorSpaceName):
+            def __init__(self, texture, func, shaderName, shaderId, colorSpaceName, previewReaderName):
                 self.texture = texture
                 self.func = func
                 self.shaderName = shaderName
                 self.shaderId = shaderId
                 self.colorSpaceName = colorSpaceName
+                self.previewReaderName = previewReaderName
 
             def add(self, material):
                 return self.func(material, self.texture)
@@ -3011,6 +3028,7 @@ class DefinePbrMaterialTest(PreviewMaterialHelpersMixin, usdex.test.DefineFuncti
                 "MtlxBaseColorTexture",
                 "ND_tiledimage_color3",
                 "srgb_texture",
+                "ColorTexture",
             ),
             TextureInfo(
                 Sdf.AssetPath(self.tmpFile(name="Normal", ext="png")),
@@ -3018,6 +3036,7 @@ class DefinePbrMaterialTest(PreviewMaterialHelpersMixin, usdex.test.DefineFuncti
                 "MtlxNormalTexture",
                 "ND_tiledimage_vector3",
                 Gf.ColorSpaceNames.Data,
+                "NormalTexture",
             ),
             TextureInfo(
                 Sdf.AssetPath(self.tmpFile(name="Metallic", ext="png")),
@@ -3025,6 +3044,7 @@ class DefinePbrMaterialTest(PreviewMaterialHelpersMixin, usdex.test.DefineFuncti
                 "MtlxMetallicTexture",
                 "ND_tiledimage_float",
                 Gf.ColorSpaceNames.Data,
+                "MetallicTexture",
             ),
             TextureInfo(
                 Sdf.AssetPath(self.tmpFile(name="Opacity", ext="png")),
@@ -3032,6 +3052,7 @@ class DefinePbrMaterialTest(PreviewMaterialHelpersMixin, usdex.test.DefineFuncti
                 "MtlxOpacityTexture",
                 "ND_tiledimage_float",
                 Gf.ColorSpaceNames.Data,
+                "OpacityTexture",
             ),
             TextureInfo(
                 Sdf.AssetPath(self.tmpFile(name="Roughness", ext="png")),
@@ -3039,6 +3060,7 @@ class DefinePbrMaterialTest(PreviewMaterialHelpersMixin, usdex.test.DefineFuncti
                 "MtlxRoughnessTexture",
                 "ND_tiledimage_float",
                 Gf.ColorSpaceNames.Data,
+                "RoughnessTexture",
             ),
             TextureInfo(
                 Sdf.AssetPath(self.tmpFile(name="Emissive", ext="png")),
@@ -3046,6 +3068,7 @@ class DefinePbrMaterialTest(PreviewMaterialHelpersMixin, usdex.test.DefineFuncti
                 "MtlxEmissiveTexture",
                 "ND_tiledimage_color3",
                 "srgb_texture",
+                "EmissiveTexture",
             ),
         ]
         for textureInfo in textureInfos:
@@ -3068,6 +3091,28 @@ class DefinePbrMaterialTest(PreviewMaterialHelpersMixin, usdex.test.DefineFuncti
             self.assertFalse(fileInput.HasConnectedSource())
             self.assertEqual(fileInput.Get().path, textureInfo.texture)
             self._assertFileColorSpace(fileInput.GetAttr(), textureInfo.colorSpaceName)
+
+            previewReader = UsdShade.Shader(material.GetPrim().GetChild(textureInfo.previewReaderName))
+            self.assertTrue(previewReader)
+            self.assertEqual(previewReader.GetShaderId(), "UsdUVTexture")
+            previewFileInput = previewReader.GetInput("file")
+            self.assertTrue(previewFileInput.GetAttr().HasAuthoredValue())
+            self.assertFalse(previewFileInput.HasConnectedSource())
+            self.assertEqual(previewFileInput.Get().path, textureInfo.texture)
+
+        # ORM replaces the roughness and metallic inputs, so bake it on its own material.
+        ormMaterial = usdex.core.definePbrMaterial(materials, "Orm", Gf.Vec3f(0.5, 0.7, 0.9))
+        ormTexture = Sdf.AssetPath(self.tmpFile(name="ORM", ext="png"))
+        self.assertTrue(usdex.core.addOrmTextureToPbrMaterial(ormMaterial, ormTexture))
+        self.assertTrue(usdex.core.removeMaterialInterface(ormMaterial))
+        for shaderName, shaderId in (("MtlxORMTexture", "ND_tiledimage_vector3"), ("ORMTexture", "UsdUVTexture")):
+            texShader = UsdShade.Shader(ormMaterial.GetPrim().GetChild(shaderName))
+            self.assertTrue(texShader)
+            self.assertEqual(texShader.GetShaderId(), shaderId)
+            fileInput = texShader.GetInput("file")
+            self.assertTrue(fileInput.GetAttr().HasAuthoredValue())
+            self.assertFalse(fileInput.HasConnectedSource())
+            self.assertEqual(fileInput.Get().path, ormTexture)
 
         self.assertIsValidUsd(stage)
 
