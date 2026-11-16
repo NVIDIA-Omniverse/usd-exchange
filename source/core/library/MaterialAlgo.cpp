@@ -700,10 +700,13 @@ UsdShadeInput finalizePbrTextureInterface(
     return matTextureInput;
 }
 
-//! Connect the file input of a Preview Surface shader to a material interface input
+//! Connect the file input of a Preview Surface texture reader to a material interface input.
 //!
-//! @param material The material to operate on (shaders are contained within and interface inputs are used)
-//! @param upsInputName The name of the input from the Preview Surface shader that has a file reader shader
+//! `acquirePreviewTextureReader` authors the texture path on `inputs:file`. Clear that value after the connection
+//! succeeds, so the Material Interface input is the only opinion. This matches `addPreviewMaterialInterface`.
+//!
+//! @param materialInput The material interface input that holds the texture path
+//! @param upsInputName The name of the Preview Surface input driven by the texture reader
 void connectPreviewSurfaceFileInput(UsdShadeInput& materialInput, const TfToken& upsInputName)
 {
     UsdShadeMaterial material = UsdShadeMaterial(materialInput.GetPrim());
@@ -711,7 +714,11 @@ void connectPreviewSurfaceFileInput(UsdShadeInput& materialInput, const TfToken&
     auto sources = previewSurface.GetInput(upsInputName).GetConnectedSources();
     if (sources.size() > 0)
     {
-        sources[0].source.GetInput(_tokens->file).ConnectToSource(materialInput);
+        UsdShadeInput fileInput = sources[0].source.GetInput(_tokens->file);
+        if (fileInput.ConnectToSource(materialInput))
+        {
+            fileInput.GetAttr().Clear();
+        }
     }
 }
 

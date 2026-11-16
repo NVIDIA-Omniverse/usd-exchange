@@ -4,6 +4,7 @@
 
 ### Fixes
 
+- Fixed PBR texture helpers to clear the authored `inputs:file` value on `UsdUVTexture` readers after connecting it to the Material Interface
 - Fixed material color helpers to accept `sRgbToLinear` output that lands just outside a bound
   - Components within `1e-6` outside a bound are snapped onto it before validation and authoring. Where a bound check already exists, values further outside are still rejected
   - Preview emission still has no upper bound. OpenPBR emission stays within `[0, 1]`
