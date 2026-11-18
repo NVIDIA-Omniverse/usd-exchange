@@ -10,7 +10,7 @@ While there are certainly a large range of deployment options & styles, the most
 - Deployed [in a Container](#docker-containers) (e.g. via [Docker](https://www.docker.com))
 - A [plugin or extension](#plugin-to-a-dcc) to an existing Digital Content Creation (DCC) Application.
 
-The sections below briefly discuss each of these options and list some common intricacies.
+The sections below briefly discuss each of these options and list some common intricacies. To deploy [schemas of your own](./schema-development.md) with any of these options, see [Schemas](#schemas).
 
 ## Python Wheels
 
@@ -356,3 +356,23 @@ target_link_options(my_app PRIVATE
 OpenUSD dispatches work through oneTBB, which starts worker threads as it needs them and never blocks the main thread waiting for one, so it does not require threads to exist in advance. A browser only starts a new thread after the main thread returns to its event loop. Application code that blocks the main thread waiting on a thread it just created, for example by joining it, hangs. Either create those threads in advance, with `-sPTHREAD_POOL_SIZE` (which accepts an expression such as `navigator.hardwareConcurrency`), or run that code off the main thread.
 
 Files the SDK reads and writes live in Emscripten's in-memory virtual filesystem. Use Emscripten's `FS` API to move data in and out of it from JavaScript, or an `ArResolver` that fetches assets over HTTP, as in OpenUSD's `wasmFetchResolver` example.
+
+## Schemas
+
+If your data uses schemas of your own, every application that reads or writes it must register their OpenUSD plugins. How you ship them depends on whether they are codeless or codeful. See [Developing Schemas](./schema-development.md) to create them.
+
+### Codeless Schemas
+
+A codeless schema is data: its `plugInfo.json` and `generatedSchema.usda`. The same files work with every OpenUSD runtime that supports the schemas they build on, so you can ship them with any of the deployment options above:
+
+- **Python packages** can include them as package data, and register them with `Plug.Registry().RegisterPlugins()` before using any stage. A package of its own lets several applications share the schema and version it independently.
+- **Native applications and DCC plugins** can install them beside their other resources and register them at startup, or list their directories in the `PXR_PLUGINPATH_NAME` environment variable.
+- **Containers** can copy them into the image and set `PXR_PLUGINPATH_NAME` in its environment.
+
+Only the generated files are needed at runtime, so neither the `schema.usda`, `usdexGenSchema`, nor Jinja2 need to be deployed.
+
+### Codeful Schemas
+
+A codeful schema is a compiled library, with Python bindings, alongside its `plugInfo.json` and `generatedSchema.usda`. Like the OpenUSD Exchange SDK itself, it must be compiled against the exact OpenUSD build, Python version, and platform of each runtime that loads it. See [Does it provide its own OpenUSD runtime?](#does-it-provide-its-own-openusd-runtime) and [Does it provide its own Python runtime?](#does-it-provide-its-own-python-runtime), which apply equally to codeful schemas.
+
+Prefer codeless schemas unless your schema needs custom C++ behavior, as they avoid building & shipping a schema library for each runtime.

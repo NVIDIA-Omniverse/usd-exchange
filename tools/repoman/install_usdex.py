@@ -182,6 +182,7 @@ def __install(
     usd_ver: str,
     python_ver: str,
     usd_validation_version: str,
+    jinja2_version: str,
     uv_extra_index_url: str,
     repoVersionFile: str,
     buildConfig: str,
@@ -190,6 +191,7 @@ def __install(
     installPythonLibs: bool,
     installRtxModules: bool,
     installTestModules: bool,
+    installSchemaDevModules: bool,
     extraPlugins: List[str],
 ):
     tokens = omni.repo.man.get_tokens()
@@ -287,6 +289,27 @@ def __install(
         if extraIndex:
             uvInstall += ["--extra-index-url", extraIndex]
         uvInstall.append(f"usd-validation-nvidia=={usd_validation_version}")
+        omni.repo.man.run_process(uvInstall, exit_on_error=True)
+
+    # Stage Jinja2, which usdexGenSchema requires, beside the validator. Unlike the validator, the runtime tree does not include it,
+    # so it can be added to the python path of the environment that runs usdexGenSchema.
+    jinja2_path = f"{targetDepsDir}/jinja2"
+    if installSchemaDevModules and python_ver != "0":
+        pythonExecutable = os.path.join(python_path, "python" + mapping["exe_ext"])
+        extraIndex = uv_extra_index_url if (uv_extra_index_url and not uv_extra_index_url.startswith("${")) else None
+        source = f"PyPI or {extraIndex}" if extraIndex else "PyPI"
+        print(f"Install jinja2=={jinja2_version} from {source} to {jinja2_path}")
+        uvInstall = [
+            str(omni.repo.man.get_uv()),
+            "pip",
+            "install",
+            "--no-config",
+            f"--python={pythonExecutable}",
+            f"--target={jinja2_path}",
+        ]
+        if extraIndex:
+            uvInstall += ["--extra-index-url", extraIndex]
+        uvInstall.append(f"jinja2=={jinja2_version}")
         omni.repo.man.run_process(uvInstall, exit_on_error=True)
 
     runtimeInstallDir = "${install_dir}/bin" if os.name == "nt" else "${install_dir}/lib"
@@ -513,6 +536,11 @@ def __install(
             # pxr.UsdValidation is the native framework usd_validation_nvidia's adapters load
             usdModules.append(("pxr/UsdValidation", "_usdValidation"))
 
+        # usdex.schema_dev & its launcher; pxr.Usd already provides usdGenSchema & the usd plugin its codegenTemplates
+        if installSchemaDevModules:
+            __installPythonModule(prebuild_dict["copy"], f"{usd_exchange_path}/python", "usdex/schema_dev", None)
+            prebuild_dict["copy"].append([f"{usd_exchange_path}/bin/usdexGenSchema*", "${install_dir}/bin"])
+
         # allow for extra user supplied plugins
         for extra in extraPlugins:
             if not any([f"_{extra}" == x[1] for x in usdModules]):
@@ -538,6 +566,7 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
     usd_ver = toolConfig["usd_ver"]
     python_ver = toolConfig["python_ver"]
     usd_validation_version = toolConfig["usd_validation_version"]
+    jinja2_version = toolConfig["jinja2_version"]
     repoVersionFile = config["repo"]["folders"]["version_file"]
 
     parser.description = "Tool to download and install precompiled OpenUSD Exchange binaries and all of its runtime dependencies."
@@ -629,6 +658,23 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
         """,
     )
     parser.add_argument(
+        "--install-schema-dev",
+        action="store_true",
+        dest="install_schema_dev_modules",
+        default=False,
+        help="""
+        Enable to install the `usdex.schema_dev` python module and the `usdexGenSchema` launcher in `bin`.
+        Generating schemas requires Jinja2 in the python environment that runs usdexGenSchema. The runtime does not include it,
+        but this stages it in the staging dir's `target-deps/jinja2`.
+        This has no effect if --python-version=0
+        """,
+    )
+    parser.add_argument(
+        "--jinja2-version",
+        dest="jinja2_version",
+        help=f"The version of the jinja2 PyPI package to stage with --install-schema-dev. Defaults to `{jinja2_version}`",
+    )
+    parser.add_argument(
         "--usd-validation-version",
         dest="usd_validation_version",
         help=f"The version of the usd-validation-nvidia PyPI package to install with --install-test. Defaults to `{usd_validation_version}`",
@@ -656,6 +702,7 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
         usd_ver = options.usd_ver or toolConfig["usd_ver"]
         python_ver = options.python_ver or toolConfig["python_ver"]
         usd_validation_version = options.usd_validation_version or toolConfig["usd_validation_version"]
+        jinja2_version = options.jinja2_version or toolConfig["jinja2_version"]
         # optional index for wheel dependencies; empty by default means PyPI only
         uv_extra_index_url = omni.repo.man.resolve_tokens("${uv_extra_index_url}")
 
@@ -672,6 +719,7 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
             usd_ver,
             python_ver,
             usd_validation_version,
+            jinja2_version,
             uv_extra_index_url,
             repoVersionFile,
             options.config,
@@ -680,6 +728,7 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
             options.install_python_libs,
             options.install_rtx_modules,
             options.install_test_modules,
+            options.install_schema_dev_modules,
             options.install_extra_plugins,
         )
 

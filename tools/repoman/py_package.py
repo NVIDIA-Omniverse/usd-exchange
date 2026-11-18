@@ -117,6 +117,10 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
             raise omni.repo.man.ExpectedError(
                 f"usd_validation_min_version {validatorMinVersion} is newer than the tested usd_validation_version {validatorVersion}"
             )
+        jinja2Version = config["repo_install_usdex"]["jinja2_version"]
+        jinja2MinVersion = toolConfig["jinja2_min_version"]
+        if __version_tuple(jinja2MinVersion) > __version_tuple(jinja2Version):
+            raise omni.repo.man.ExpectedError(f"jinja2_min_version {jinja2MinVersion} is newer than the tested jinja2_version {jinja2Version}")
         fullVersion = omni.repo.man.build_number.generate_build_number_from_file(repoVersionFile)
         realVersion, label = fullVersion.split("+")
         if os.environ.get("CI_COMMIT_TAG"):
@@ -133,6 +137,7 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
         shutil.copytree(f"{source}/python/usdex/core", f"{stagingDir}/usdex/core", ignore=ignore_callable)
         shutil.copytree(f"{source}/python/usdex/rtx", f"{stagingDir}/usdex/rtx", ignore=ignore_callable)
         shutil.copytree(f"{source}/python/usdex/test", f"{stagingDir}/usdex/test", ignore=ignore_callable)
+        shutil.copytree(f"{source}/python/usdex/schema_dev", f"{stagingDir}/usdex/schema_dev", ignore=ignore_callable)
         shutil.copytree(f"{source}/python/pxr", f"{stagingDir}/pxr", ignore=ignore_callable)
         uv = str(omni.repo.man.get_uv())
         patchelf = [uv, "tool", "run", "--from", f"patchelf=={patchelfVersion}", "patchelf"]
@@ -153,10 +158,12 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
         # inject the specific USD flavor we are building against
         # the validator floor is the oldest release usdex.test supports, the major ceiling guards the APIs usdex.test calls at import time
         validatorCeiling = __version_tuple(validatorVersion)[0] + 1
+        jinja2Ceiling = __version_tuple(jinja2MinVersion)[0] + 1
         data["project"]["optional-dependencies"].update(
             {
                 usdIdentifier: [],
                 "test": [f"usd-validation-nvidia>={validatorMinVersion},<{validatorCeiling}"],
+                "schema-dev": [f"jinja2>={jinja2MinVersion},<{jinja2Ceiling}"],
             }
         )
         with open(pyproject_target, "w") as f:

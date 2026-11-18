@@ -8,6 +8,8 @@
 
         .. code-block:: bash
 
+            ├── bin
+            │   └── usdexGenSchema                                          <-- [schema-dev] only
             ├── lib
             │   ├── libusdex_core.so
             │   ├── libusdex_rtx.so                                         <-- optional
@@ -71,10 +73,13 @@
             |       │   ├── _StageAlgoBindings.py
             |       │   ├── _usdex_core.cpython-310-x86_64-linux-gnu.so
             |       │   └── _usdex_core.pyi
-            |       └── rtx                                                 <-- optional
+            |       ├── rtx                                                 <-- optional
+            |       │   ├── __init__.py
+            |       │   ├── _usdex_rtx.cpython-310-x86_64-linux-gnu.so
+            |       │   └── _usdex_rtx.pyi
+            |       └── schema_dev                                          <-- [schema-dev] only
             |           ├── __init__.py
-            |           ├── _usdex_rtx.cpython-310-x86_64-linux-gnu.so
-            |           └── _usdex_rtx.pyi
+            |           └── _GenSchema.py
             └── python-runtime                                              <-- optional
                 ├── bin
                 ├── lib
@@ -151,6 +156,7 @@
             │   ├── usd_usdSkelValidators.dll               <-- [test] only
             │   ├── usd_usdUtilsValidators.dll              <-- [test] only
             │   ├── usd_usdValidation.dll                   <-- [test] only
+            │   ├── usdexGenSchema.cmd                      <-- [schema-dev] only
             │   └── usd
             |       ├── plugInfo.json
             |       └── ...
@@ -165,10 +171,13 @@
             |       │   ├── _StageAlgoBindings.py
             |       |   ├── _usdex_core.cp312-win_amd64.pyd
             |       │   └── _usdex_core.pyi
-            |       └── rtx                                 <-- optional
+            |       ├── rtx                                 <-- optional
+            |       │   ├── __init__.py
+            |       │   ├── _usdex_rtx.cp312-win_amd64.pyd
+            |       │   └── _usdex_rtx.pyi
+            |       └── schema_dev                          <-- [schema-dev] only
             |           ├── __init__.py
-            |           ├── _usdex_rtx.cp312-win_amd64.pyd
-            |           └── _usdex_rtx.pyi
+            |           └── _GenSchema.py
             └── python-runtime                              <-- optional
                 ├── bin
                 ├── lib

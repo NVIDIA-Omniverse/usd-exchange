@@ -175,6 +175,7 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
                     repo_config,
                     "--use-existing-build",
                     "--install-test",
+                    "--install-schema-dev",
                     "--staging-dir",
                     "_build",
                     "--install-dir",
