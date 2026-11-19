@@ -2,6 +2,15 @@
 
 ## Core
 
+### Features
+
+- Added `TextureChannel` overloads of the roughness, metallic, and opacity texture helpers
+  - The new `Preview` overloads connect `UsdUVTexture` outputs `r`, `g`, `b`, or `a`
+  - The new OpenPBR overloads read `ND_tiledimage_vector4` and select the channel with `ND_extract_vector4`, so the sample stays raw
+  - Existing signatures are unchanged. The two-argument OpenPBR helpers sample the red channel with `ND_tiledimage_vector4` and `ND_extract_vector4`, the same network as `TextureChannel::eR`. In Python the new `channel` argument is an optional keyword
+  - ABI is unaffected. Direct calls keep compiling, but taking the address of these six functions now needs a `static_cast` to the two-argument signature. This includes a `std::function` parameter, a template, `std::bind`, and `auto fn = &...`
+  - Re-authoring a material whose OpenPBR input connects directly to an `ND_tiledimage_float` reader carries that reader's `default` into the selected component of the new `ND_tiledimage_vector4` default. The float reader is left in place
+
 ### Fixes
 
 - Fixed PBR texture helpers to clear the authored `inputs:file` value on `UsdUVTexture` readers after connecting it to the Material Interface

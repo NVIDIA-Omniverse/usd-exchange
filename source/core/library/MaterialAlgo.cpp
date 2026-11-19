@@ -89,6 +89,7 @@ TF_DEFINE_PRIVATE_TOKENS(
     ((r, "r"))
     ((g, "g"))
     ((b, "b"))
+    ((a, "a"))
     ((wrapS, "wrapS"))
     ((wrapT, "wrapT"))
     // UsdPrimvarReader_float2 I/O
@@ -98,14 +99,17 @@ TF_DEFINE_PRIVATE_TOKENS(
     ((mtlx, "mtlx"))
     // MaterialX Shader IDs
     ((openPbrSurfaceId, "ND_open_pbr_surface_surfaceshader"))
-    ((tiledImageFloatId, "ND_tiledimage_float"))
     ((tiledImageColor3Id, "ND_tiledimage_color3"))
     ((tiledImageVector3Id, "ND_tiledimage_vector3"))
+    ((tiledImageVector4Id, "ND_tiledimage_vector4"))
+    ((tiledImageFloatId, "ND_tiledimage_float"))
+    ((extractVector4Id, "ND_extract_vector4"))
     ((normalMapNodeId, "ND_normalmap_float"))
     ((separate3Vector3Id, "ND_separate3_vector3"))
     // MaterialX common I/O
     ((mtlxDefault, "default"))
     ((mtlxIn, "in"))
+    ((index, "index"))
     ((texcoord, "texcoord"))
     ((uvtiling, "uvtiling"))
     ((uvoffset, "uvoffset"))
@@ -134,9 +138,18 @@ TF_DEFINE_PRIVATE_TOKENS(
     ((mtlxBaseColorTexName, "MtlxBaseColorTexture"))
     ((mtlxNormalTexName, "MtlxNormalTexture"))
     ((mtlxORMTexName, "MtlxORMTexture"))
+    // Channel overloads read a vector4 texture. Their prim names differ from the float-only names used by earlier releases,
+    // so a material authored by an older SDK keeps its float reader instead of having its property types clashed.
+    // The float-only names are still recognized when reading that reader's default back onto the new vector4 reader.
     ((mtlxRoughnessTexName, "MtlxRoughnessTexture"))
     ((mtlxMetallicTexName, "MtlxMetallicTexture"))
     ((mtlxOpacityTexName, "MtlxOpacityTexture"))
+    ((mtlxRoughnessChannelTexName, "MtlxRoughnessChannelTexture"))
+    ((mtlxMetallicChannelTexName, "MtlxMetallicChannelTexture"))
+    ((mtlxOpacityChannelTexName, "MtlxOpacityChannelTexture"))
+    ((mtlxRoughnessExtractName, "MtlxRoughnessExtract"))
+    ((mtlxMetallicExtractName, "MtlxMetallicExtract"))
+    ((mtlxOpacityExtractName, "MtlxOpacityExtract"))
     ((mtlxEmissiveTexName, "MtlxEmissiveTexture"))
     ((mtlxNormalMapName, "MtlxNormalMap"))
     ((mtlxSeparateOrmName, "MtlxSeparateORM"))
@@ -722,80 +735,7 @@ void connectPreviewSurfaceFileInput(UsdShadeInput& materialInput, const TfToken&
     }
 }
 
-//! Add a float texture to a PBR material
-//!
-//! - Add the UPS texture
-//! - Get the default value for the texture reader
-//! - Add the texture reader shader
-//! - Connect the texture reader shader's file input to the OpenPBR shader's input
-//! - Handle the material interface connection for the texture file
-//! - Connect the UPS texture shader's file input to the same material interface
-//!
-//! @param material The material to operate on (shaders are contained within and interface inputs are used)
-//! @param texturePath The path to the texture to add
-//! @param surfaceInputName The name of the input on the MTLX shader that will be connected to the texture reader
-//! @param defaultValue The default value to use for the texture reader
-//! @param textureShaderPrimName The name of the texture reader shader to add
-//! @param textureMaterialInterfaceName The name of the material interface to connect to the texture reader's file input
-//! @param materialInputNameToRemove The name of the material input to remove from the material
-//! @param addUpsTextureFunc The function to call to add the texture to the Preview Surface shader
-//! @param upsShaderInputName The name of the input on the Preview Surface shader that will be connected to the texture reader
-//! @returns Whether or not the texture was added to the material
-bool addFloatTextureToPbrMaterial(
-    UsdShadeMaterial& material,
-    const SdfAssetPath& texturePath,
-    const TfToken& surfaceInputName,
-    float defaultValue,
-    const TfToken& textureShaderPrimName,
-    const TfToken& textureMaterialInterfaceName,
-    const TfToken& materialInputNameToRemove,
-    std::function<bool(UsdShadeMaterial&, const SdfAssetPath&)> addUpsTextureFunc,
-    const TfToken& upsShaderInputName
-)
-{
-    UsdShadeShader surface = usdex::core::computeEffectiveMtlxSurfaceShader(material);
-    UsdShadeShader previewSurface = usdex::core::computeEffectivePreviewSurfaceShader(material);
-    if (!isShaderType(surface, _tokens->openPbrSurfaceId) || !isShaderType(previewSurface, _tokens->upsId))
-    {
-        TF_WARN("Material <%s> must first be defined using definePbrMaterial()", material.GetPath().GetAsString().c_str());
-        return false;
-    }
-
-    // Add the UPS texture
-    if (!addUpsTextureFunc(material, texturePath))
-    {
-        return false;
-    }
-
-    VtValue value(defaultValue);
-    UsdShadeInput input = ::consumeInput(surface, surfaceInputName, SdfValueTypeNames->Float, value);
-
-    UsdShadeShader texShader = ::addPbrTiledImageShader(
-        material, // material
-        textureShaderPrimName, // shaderPrimName
-        _tokens->tiledImageFloatId, // shaderId
-        value, // defaultValue
-        SdfValueTypeNames->Float // outputType
-    );
-    if (!texShader)
-    {
-        return false;
-    }
-    input.ConnectToSource(texShader.GetOutput(UsdMtlxTokens->DefaultOutputName));
-
-    UsdShadeInput matTextureInput = ::finalizePbrTextureInterface(
-        material, // material
-        texShader, // texShader
-        texturePath, // texturePath
-        textureMaterialInterfaceName, // materialInterfaceName
-        GfColorSpaceNames->Data, // colorSpaceName
-        { materialInputNameToRemove } // materialInputsToRemove
-    );
-
-    // Connect the UPS texture shader's file input to the material interface input
-    ::connectPreviewSurfaceFileInput(matTextureInput, upsShaderInputName);
-    return true;
-}
+using PreviewChannelTextureFn = bool (*)(UsdShadeMaterial&, const SdfAssetPath&, usdex::core::TextureChannel);
 
 //! Set the texture wrap mode for a given shader
 //!
@@ -925,6 +865,369 @@ PrimvarReaderResult addMtlxPrimvarReader(
         }
     }
     return pvr;
+}
+
+//! How one image channel is read
+//!
+//! @param index The component of a float4 value that holds the channel (0 for R, 1 for G, 2 for B, 3 for A)
+//! @param outputName The `UsdUVTexture` output token for the channel (`r`, `g`, `b`, or `a`)
+struct TextureChannelDesc
+{
+    int index;
+    const TfToken* outputName;
+};
+
+//! Map a `TextureChannel` to its component index and `UsdUVTexture` output token
+//!
+//! @param channel The image channel to describe
+//! @returns The description of the channel, or an empty optional if `channel` is not a valid `TextureChannel` value
+std::optional<TextureChannelDesc> describeTextureChannel(usdex::core::TextureChannel channel)
+{
+    switch (channel)
+    {
+        case usdex::core::TextureChannel::eR:
+        {
+            return TextureChannelDesc{ 0, &_tokens->r };
+        }
+        case usdex::core::TextureChannel::eG:
+        {
+            return TextureChannelDesc{ 1, &_tokens->g };
+        }
+        case usdex::core::TextureChannel::eB:
+        {
+            return TextureChannelDesc{ 2, &_tokens->b };
+        }
+        case usdex::core::TextureChannel::eA:
+        {
+            return TextureChannelDesc{ 3, &_tokens->a };
+        }
+        default:
+        {
+            TF_CODING_ERROR("Invalid TextureChannel value: %d", static_cast<int>(channel));
+            return std::nullopt;
+        }
+    }
+}
+
+//! Place a scalar in one component of a float4 fallback. Unused color components stay 0, and unused alpha stays 1.
+VtValue channelFallbackValue(const TextureChannelDesc& channel, float value)
+{
+    GfVec4f fallback(0.0f, 0.0f, 0.0f, 1.0f);
+    fallback[channel.index] = value;
+    return VtValue(fallback);
+}
+
+//! Find the component index of a texture reader's channel output (`r`, `g`, `b`, or `a`)
+//!
+//! @param outputName The name of the texture reader output
+//! @returns The component index, or an empty optional if `outputName` is not a channel output
+std::optional<int> channelIndexForOutput(const TfToken& outputName)
+{
+    for (usdex::core::TextureChannel channel :
+         { usdex::core::TextureChannel::eR, usdex::core::TextureChannel::eG, usdex::core::TextureChannel::eB, usdex::core::TextureChannel::eA })
+    {
+        const std::optional<TextureChannelDesc> channelDesc = ::describeTextureChannel(channel);
+        if (channelDesc && *channelDesc->outputName == outputName)
+        {
+            return channelDesc->index;
+        }
+    }
+    return std::nullopt;
+}
+
+//! Read back the scalar that an earlier Preview channel helper placed in the texture reader's fallback
+//!
+//! Once the surface input is connected to a reader, its authored scalar is no longer available. The reader's fallback
+//! still holds that scalar in the component of the channel that was selected before.
+//!
+//! @param surfaceInput The Preview Surface input that may already be connected to a channel output of a texture reader
+//! @param textureReaderName The name of the texture reader this helper writes, so other readers are never read
+//! @returns The scalar, or an empty optional if the input is not connected to a channel output of that texture reader
+std::optional<float> readPreviewChannelScalar(UsdShadeInput& surfaceInput, const TfToken& textureReaderName)
+{
+    const auto sources = surfaceInput.GetConnectedSources();
+    if (sources.empty() || sources[0].sourceType != UsdShadeAttributeType::Output)
+    {
+        return std::nullopt;
+    }
+
+    UsdShadeShader reader(sources[0].source.GetPrim());
+    if (!isShaderType(reader, _tokens->uvTexId) || reader.GetPrim().GetName() != textureReaderName)
+    {
+        return std::nullopt;
+    }
+
+    const std::optional<int> index = ::channelIndexForOutput(sources[0].sourceName);
+    GfVec4f fallback;
+    if (!index || !reader.GetInput(_tokens->fallback).GetAttr().Get(&fallback))
+    {
+        return std::nullopt;
+    }
+    return fallback[*index];
+}
+
+//! Read back the scalar that an earlier PBR texture helper placed in a texture reader's default
+//!
+//! Two networks carry that scalar. An `ND_extract_vector4` shader selects one component of an `ND_tiledimage_vector4`
+//! default. Networks written before 3.1.0 connected the OpenPBR input directly to an `ND_tiledimage_float` reader
+//! (`MtlxRoughnessTexture`, `MtlxMetallicTexture`, or `MtlxOpacityTexture`), whose `default` is the scalar itself.
+//!
+//! @param surfaceInput The OpenPBR input that may already be connected to a channel extract or a legacy float reader
+//! @param textureShaderPrimName The name of the vector4 texture reader this helper writes
+//! @param extractShaderPrimName The name of the channel extract shader this helper writes
+//! @returns The scalar, or an empty optional if the input is not connected to one of those readers
+std::optional<float> readPbrChannelScalar(UsdShadeInput& surfaceInput, const TfToken& textureShaderPrimName, const TfToken& extractShaderPrimName)
+{
+    const auto sources = surfaceInput.GetConnectedSources();
+    if (sources.empty() || sources[0].sourceType != UsdShadeAttributeType::Output)
+    {
+        return std::nullopt;
+    }
+
+    // Older networks connect this input straight to an ND_tiledimage_float reader, with no extract shader.
+    // Its default already holds the scalar, so read it from there.
+    UsdShadeShader connected(sources[0].source.GetPrim());
+    const TfToken& connectedName = connected.GetPrim().GetName();
+    const bool legacyFloatReader = isShaderType(connected, _tokens->tiledImageFloatId) &&
+                                   (connectedName == _tokens->mtlxRoughnessTexName || connectedName == _tokens->mtlxMetallicTexName ||
+                                    connectedName == _tokens->mtlxOpacityTexName);
+    if (legacyFloatReader)
+    {
+        float legacyDefault = 0.0f;
+        if (!connected.GetInput(_tokens->mtlxDefault).GetAttr().Get(&legacyDefault))
+        {
+            return std::nullopt;
+        }
+        return legacyDefault;
+    }
+
+    UsdShadeShader extract(sources[0].source.GetPrim());
+    if (!isShaderType(extract, _tokens->extractVector4Id) || extract.GetPrim().GetName() != extractShaderPrimName)
+    {
+        return std::nullopt;
+    }
+
+    int index = 0;
+    if (!extract.GetInput(_tokens->index).GetAttr().Get(&index) || index < 0 || index > 3)
+    {
+        return std::nullopt;
+    }
+
+    const auto textureSources = extract.GetInput(_tokens->mtlxIn).GetConnectedSources();
+    if (textureSources.empty())
+    {
+        return std::nullopt;
+    }
+
+    UsdShadeShader texShader(textureSources[0].source.GetPrim());
+    if (!isShaderType(texShader, _tokens->tiledImageVector4Id) || texShader.GetPrim().GetName() != textureShaderPrimName)
+    {
+        return std::nullopt;
+    }
+
+    GfVec4f defaultValue;
+    if (!texShader.GetInput(_tokens->mtlxDefault).GetAttr().Get(&defaultValue))
+    {
+        return std::nullopt;
+    }
+    return defaultValue[index];
+}
+
+//! Add a scalar texture to a Preview Surface material, sampling one image channel
+//!
+//! - Read the current surface input to use as the fallback when the texture is missing
+//! - Place that scalar in the selected component of the texture reader's float4 fallback
+//! - Add a `UsdUVTexture` reader and connect its matching output (`r`, `g`, `b`, or `a`) to the surface input
+//! - For opacity, set `ior` to 1 and `opacityThreshold` just above zero
+//! - Set the texture wrap mode to repeat
+//!
+//! @param material The material to operate on (the Preview Surface shader is contained within)
+//! @param texturePath The path to the texture to add
+//! @param surfaceInputName The Preview Surface input that will be connected to the texture reader
+//! @param textureReaderName The name of the texture reader shader to add
+//! @param defaultScalar The scalar used when the surface input has no value-producing attribute
+//! @param channel The image channel to read
+//! @param authorOpacityCutout Whether to author `ior` and `opacityThreshold` for masked opacity
+//! @returns Whether or not the texture was added to the material
+bool addScalarPreviewTexture(
+    UsdShadeMaterial& material,
+    const SdfAssetPath& texturePath,
+    const TfToken& surfaceInputName,
+    const TfToken& textureReaderName,
+    float defaultScalar,
+    usdex::core::TextureChannel channel,
+    bool authorOpacityCutout
+)
+{
+    const std::optional<TextureChannelDesc> channelDesc = ::describeTextureChannel(channel);
+    if (!channelDesc)
+    {
+        return false;
+    }
+
+    UsdShadeShader surface = usdex::core::computeEffectivePreviewSurfaceShader(material);
+    if (!isShaderType(surface, _tokens->upsId))
+    {
+        TF_WARN("Material <%s> must first be defined using definePreviewMaterial()", material.GetPath().GetAsString().c_str());
+        return false;
+    }
+
+    // read the current surface input to use as the fallback for when the texture is missing
+    // it should have been created by `definePreviewMaterial()` but just incase someone decides to call this function
+    // with their own UsdPreviewSurface wired in, we can accommodate
+    VtValue fallbackValue;
+    VtValue scalarValue(defaultScalar);
+    UsdShadeInput surfaceInput = ::consumeInput(surface, surfaceInputName, SdfValueTypeNames->Float, scalarValue);
+    if (!scalarValue.IsHolding<float>())
+    {
+        // A previous call connected the input to a channel, so the scalar comes from that channel's reader
+        if (std::optional<float> previous = ::readPreviewChannelScalar(surfaceInput, textureReaderName))
+        {
+            scalarValue = VtValue(*previous);
+        }
+    }
+    if (scalarValue.IsHolding<float>())
+    {
+        fallbackValue = ::channelFallbackValue(*channelDesc, scalarValue.UncheckedGet<float>());
+    }
+
+    UsdShadeShader textureReader = ::acquirePreviewTextureReader(
+        material, // material
+        textureReaderName, // shaderName
+        texturePath, // texture
+        usdex::core::ColorSpace::eRaw, // colorSpace
+        fallbackValue // fallback
+    );
+    if (!textureReader)
+    {
+        return false;
+    }
+
+    // Connect the PreviewSurface shader input to the selected channel of the texture shader output
+    surfaceInput.ConnectToSource(textureReader.CreateOutput(*channelDesc->outputName, SdfValueTypeNames->Float));
+
+    if (authorOpacityCutout)
+    {
+        // IOR should be 1.0 for a PBR style material, it causes mask/opacity issues if not
+        surface.CreateInput(_tokens->ior, SdfValueTypeNames->Float).Set(1.0f);
+        // Geometric cutouts work better with opacity threshold set to above 0
+        surface.CreateInput(_tokens->opacityThreshold, SdfValueTypeNames->Float).Set(std::numeric_limits<float>::epsilon());
+    }
+
+    // Set the texture wrap mode to repeat
+    setTextureWrapMode(textureReader, "repeat");
+    return true;
+}
+
+//! Add a float texture to a PBR material, sampling one image channel
+//!
+//! - Add the UPS texture
+//! - Get the default value for the texture reader
+//! - Add the texture reader shader. `ND_tiledimage_vector4` is not color managed, so the channel stays raw
+//! - Select the requested channel with `ND_extract_vector4` and connect it to the OpenPBR shader's input
+//! - Handle the material interface connection for the texture file
+//! - Connect the UPS texture shader's file input to the same material interface
+//!
+//! @param material The material to operate on (shaders are contained within and interface inputs are used)
+//! @param texturePath The path to the texture to add
+//! @param surfaceInputName The name of the input on the MTLX shader that will be connected to the texture reader
+//! @param defaultValue The default value to use for the texture reader
+//! @param textureShaderPrimName The name of the texture reader shader to add
+//! @param extractShaderPrimName The name of the channel extract shader to add
+//! @param textureMaterialInterfaceName The name of the material interface to connect to the texture reader's file input
+//! @param materialInputNameToRemove The name of the material input to remove from the material
+//! @param addUpsTextureFunc The function to call to add the texture to the Preview Surface shader
+//! @param upsShaderInputName The name of the input on the Preview Surface shader that will be connected to the texture reader
+//! @param channel The image channel to read
+//! @returns Whether or not the texture was added to the material
+bool addChannelFloatTextureToPbrMaterial(
+    UsdShadeMaterial& material,
+    const SdfAssetPath& texturePath,
+    const TfToken& surfaceInputName,
+    float defaultValue,
+    const TfToken& textureShaderPrimName,
+    const TfToken& extractShaderPrimName,
+    const TfToken& textureMaterialInterfaceName,
+    const TfToken& materialInputNameToRemove,
+    std::function<bool(UsdShadeMaterial&, const SdfAssetPath&, usdex::core::TextureChannel)> addUpsTextureFunc,
+    const TfToken& upsShaderInputName,
+    usdex::core::TextureChannel channel
+)
+{
+    const std::optional<TextureChannelDesc> channelDesc = ::describeTextureChannel(channel);
+    if (!channelDesc)
+    {
+        return false;
+    }
+
+    UsdShadeShader surface = usdex::core::computeEffectiveMtlxSurfaceShader(material);
+    UsdShadeShader previewSurface = usdex::core::computeEffectivePreviewSurfaceShader(material);
+    if (!isShaderType(surface, _tokens->openPbrSurfaceId) || !isShaderType(previewSurface, _tokens->upsId))
+    {
+        TF_WARN("Material <%s> must first be defined using definePbrMaterial()", material.GetPath().GetAsString().c_str());
+        return false;
+    }
+
+    // Add the UPS texture
+    if (!addUpsTextureFunc(material, texturePath, channel))
+    {
+        return false;
+    }
+
+    VtValue value(defaultValue);
+    UsdShadeInput input = ::consumeInput(surface, surfaceInputName, SdfValueTypeNames->Float, value);
+    if (!value.IsHolding<float>())
+    {
+        // A previous call connected the input, so the scalar comes from that connection: this helper's extract, or a
+        // legacy ND_tiledimage_float reader.
+        if (std::optional<float> previous = ::readPbrChannelScalar(input, textureShaderPrimName, extractShaderPrimName))
+        {
+            value = VtValue(*previous);
+        }
+    }
+    VtValue fallbackValue;
+    if (value.IsHolding<float>())
+    {
+        fallbackValue = ::channelFallbackValue(*channelDesc, value.UncheckedGet<float>());
+    }
+
+    UsdShadeShader texShader = ::addPbrTiledImageShader(
+        material, // material
+        textureShaderPrimName, // shaderPrimName
+        _tokens->tiledImageVector4Id, // shaderId
+        fallbackValue, // defaultValue
+        SdfValueTypeNames->Float4 // outputType
+    );
+    if (!texShader)
+    {
+        return false;
+    }
+
+    SdfPath extractPath = material.GetPath().AppendChild(extractShaderPrimName);
+    UsdShadeShader extractShader = UsdShadeShader::Define(material.GetPrim().GetStage(), extractPath);
+    if (!extractShader)
+    {
+        TF_WARN("Cannot add Extract shader <%s> to <%s>", extractPath.GetAsString().c_str(), material.GetPath().GetAsString().c_str());
+        return false;
+    }
+    extractShader.SetShaderId(_tokens->extractVector4Id);
+    extractShader.CreateInput(_tokens->mtlxIn, SdfValueTypeNames->Float4).ConnectToSource(texShader.GetOutput(UsdMtlxTokens->DefaultOutputName));
+    extractShader.CreateInput(_tokens->index, SdfValueTypeNames->Int).Set(channelDesc->index);
+    UsdShadeOutput extractOutput = extractShader.CreateOutput(UsdMtlxTokens->DefaultOutputName, SdfValueTypeNames->Float);
+    input.ConnectToSource(extractOutput);
+
+    UsdShadeInput matTextureInput = ::finalizePbrTextureInterface(
+        material, // material
+        texShader, // texShader
+        texturePath, // texturePath
+        textureMaterialInterfaceName, // materialInterfaceName
+        GfColorSpaceNames->Data, // colorSpaceName
+        { materialInputNameToRemove } // materialInputsToRemove
+    );
+
+    // Connect the UPS texture shader's file input to the material interface input
+    ::connectPreviewSurfaceFileInput(matTextureInput, upsShaderInputName);
+    return true;
 }
 
 } // namespace
@@ -1475,111 +1778,57 @@ bool usdex::core::addOrmTextureToPreviewMaterial(UsdShadeMaterial& material, con
 
 bool usdex::core::addRoughnessTextureToPreviewMaterial(UsdShadeMaterial& material, const SdfAssetPath& texturePath)
 {
-    UsdShadeShader surface = usdex::core::computeEffectivePreviewSurfaceShader(material);
-    if (!isShaderType(surface, _tokens->upsId))
-    {
-        TF_WARN("Material <%s> must first be defined using definePreviewMaterial()", material.GetPath().GetAsString().c_str());
-        return false;
-    }
+    return usdex::core::addRoughnessTextureToPreviewMaterial(material, texturePath, TextureChannel::eR);
+}
 
-    // read the current roughness to use as the fallback for when the texture is missing
-    // it should have been created by `definePreviewMaterial()` but just incase someone decides to call this function
-    // with their own UsdPreviewSurface wired in, we can accommodate
-    VtValue fallbackValue = VtValue();
-    VtValue roughnessValue(0.5f);
-    UsdShadeInput roughnessInput = ::consumeInput(surface, _tokens->roughness, SdfValueTypeNames->Float, roughnessValue);
-    if (!roughnessValue.IsEmpty())
-    {
-        fallbackValue = VtValue(GfVec4f(roughnessValue.Get<float>(), /* unused */ 0.0f, /* unused */ 0.0f, /* unused */ 1.0f));
-    }
-
-    UsdShadeShader textureReader = ::acquirePreviewTextureReader(material, _tokens->uvTexRoughnessName, texturePath, ColorSpace::eRaw, fallbackValue);
-    if (!textureReader)
-    {
-        return false;
-    }
-
-    // Connect the PreviewSurface shader "roughness" to the roughness tex shader output
-    roughnessInput.ConnectToSource(textureReader.CreateOutput(_tokens->r, SdfValueTypeNames->Float));
-
-    // Set the texture wrap mode to repeat
-    setTextureWrapMode(textureReader, "repeat");
-
-    return true;
+bool usdex::core::addRoughnessTextureToPreviewMaterial(UsdShadeMaterial& material, const SdfAssetPath& texturePath, TextureChannel channel)
+{
+    return ::addScalarPreviewTexture(
+        material, // material
+        texturePath, // texturePath
+        _tokens->roughness, // surfaceInputName
+        _tokens->uvTexRoughnessName, // textureReaderName
+        0.5f, // defaultScalar
+        channel, // channel
+        false // authorOpacityCutout
+    );
 }
 
 bool usdex::core::addMetallicTextureToPreviewMaterial(UsdShadeMaterial& material, const SdfAssetPath& texturePath)
 {
-    UsdShadeShader surface = usdex::core::computeEffectivePreviewSurfaceShader(material);
-    if (!isShaderType(surface, _tokens->upsId))
-    {
-        TF_WARN("Material <%s> must first be defined using definePreviewMaterial()", material.GetPath().GetAsString().c_str());
-        return false;
-    }
+    return usdex::core::addMetallicTextureToPreviewMaterial(material, texturePath, TextureChannel::eR);
+}
 
-    // read the current metallic to use as the fallback for when the texture is missing
-    // it should have been created by `definePreviewMaterial()` but just incase someone decides
-    // to call this function with their own UsdPreviewSurface wired in, we can accommodate
-    VtValue fallbackValue = VtValue();
-    VtValue metallicValue(0.0f);
-    UsdShadeInput metallicInput = ::consumeInput(surface, _tokens->metallic, SdfValueTypeNames->Float, metallicValue);
-    if (!metallicValue.IsEmpty())
-    {
-        fallbackValue = VtValue(GfVec4f(metallicValue.Get<float>(), /* unused */ 0.0f, /* unused */ 0.0f, /* unused */ 1.0f));
-    }
-
-    UsdShadeShader textureReader = ::acquirePreviewTextureReader(material, _tokens->uvTexMetallicName, texturePath, ColorSpace::eRaw, fallbackValue);
-    if (!textureReader)
-    {
-        return false;
-    }
-
-    // Connect the PreviewSurface "metallic" to the metallic tex shader output
-    metallicInput.ConnectToSource(textureReader.CreateOutput(_tokens->r, SdfValueTypeNames->Float));
-
-    // Set the texture wrap mode to repeat
-    setTextureWrapMode(textureReader, "repeat");
-
-    return true;
+bool usdex::core::addMetallicTextureToPreviewMaterial(UsdShadeMaterial& material, const SdfAssetPath& texturePath, TextureChannel channel)
+{
+    return ::addScalarPreviewTexture(
+        material, // material
+        texturePath, // texturePath
+        _tokens->metallic, // surfaceInputName
+        _tokens->uvTexMetallicName, // textureReaderName
+        0.0f, // defaultScalar
+        channel, // channel
+        false // authorOpacityCutout
+    );
 }
 
 
 bool usdex::core::addOpacityTextureToPreviewMaterial(UsdShadeMaterial& material, const SdfAssetPath& texturePath)
 {
-    UsdShadeShader surface = usdex::core::computeEffectivePreviewSurfaceShader(material);
-    if (!isShaderType(surface, _tokens->upsId))
-    {
-        TF_WARN("Material <%s> must first be defined using definePreviewMaterial()", material.GetPath().GetAsString().c_str());
-        return false;
-    }
+    return usdex::core::addOpacityTextureToPreviewMaterial(material, texturePath, TextureChannel::eR);
+}
 
-    // read the current opacity to use as the fallback for when the texture is missing
-    VtValue fallbackValue = VtValue();
-    VtValue opacityValue(1.0f);
-    UsdShadeInput opacityInput = ::consumeInput(surface, _tokens->opacity, SdfValueTypeNames->Float, opacityValue);
-    if (!opacityValue.IsEmpty())
-    {
-        fallbackValue = VtValue(GfVec4f(opacityValue.Get<float>(), /* unused */ 0.0f, /* unused */ 0.0f, /* unused */ 1.0f));
-    }
-
-    UsdShadeShader textureReader = ::acquirePreviewTextureReader(material, _tokens->uvTexOpacityName, texturePath, ColorSpace::eRaw, fallbackValue);
-    if (!textureReader)
-    {
-        return false;
-    }
-
-    // Connect the PreviewSurface "opacity" to the opacity tex shader output
-    opacityInput.ConnectToSource(textureReader.CreateOutput(_tokens->r, SdfValueTypeNames->Float));
-
-    // IOR should be 1.0 for a PBR style material, it causes mask/opacity issues if not
-    surface.CreateInput(_tokens->ior, SdfValueTypeNames->Float).Set(1.0f);
-    // Geometric cutouts work better with opacity threshold set to above 0
-    surface.CreateInput(_tokens->opacityThreshold, SdfValueTypeNames->Float).Set(std::numeric_limits<float>::epsilon());
-
-    // Set the texture wrap mode to repeat
-    setTextureWrapMode(textureReader, "repeat");
-
-    return true;
+bool usdex::core::addOpacityTextureToPreviewMaterial(UsdShadeMaterial& material, const SdfAssetPath& texturePath, TextureChannel channel)
+{
+    return ::addScalarPreviewTexture(
+        material, // material
+        texturePath, // texturePath
+        _tokens->opacity, // surfaceInputName
+        _tokens->uvTexOpacityName, // textureReaderName
+        1.0f, // defaultScalar
+        channel, // channel
+        true // authorOpacityCutout
+    );
 }
 
 bool usdex::core::addEmissiveTextureToPreviewMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath)
@@ -2511,46 +2760,67 @@ bool usdex::core::addOrmTextureToPbrMaterial(UsdShadeMaterial& material, const S
 
 bool usdex::core::addRoughnessTextureToPbrMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath)
 {
-    return ::addFloatTextureToPbrMaterial(
-        material, // material
-        texturePath, // texturePath
-        _tokens->specular_roughness, // surfaceInputName
-        0.3f, // defaultValue
-        _tokens->mtlxRoughnessTexName, // textureShaderPrimName
-        _tokens->uvTexRoughnessName, // materialInterfaceName
-        _tokens->roughness, // materialInputNameToRemove
-        usdex::core::addRoughnessTextureToPreviewMaterial, // addUpsTextureFunc
-        _tokens->roughness // upsShaderInputName
-    );
+    return usdex::core::addRoughnessTextureToPbrMaterial(material, texturePath, TextureChannel::eR);
 }
 
 bool usdex::core::addMetallicTextureToPbrMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath)
 {
-    return ::addFloatTextureToPbrMaterial(
-        material, // material
-        texturePath, // texturePath
-        _tokens->base_metalness, // surfaceInputName
-        0.0f, // defaultValue
-        _tokens->mtlxMetallicTexName, // textureShaderPrimName
-        _tokens->uvTexMetallicName, // materialInterfaceName
-        _tokens->metallic, // materialInputNameToRemove
-        usdex::core::addMetallicTextureToPreviewMaterial, // addUpsTextureFunc
-        _tokens->metallic // upsShaderInputName
-    );
+    return usdex::core::addMetallicTextureToPbrMaterial(material, texturePath, TextureChannel::eR);
 }
 
 bool usdex::core::addOpacityTextureToPbrMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath)
 {
-    return ::addFloatTextureToPbrMaterial(
+    return usdex::core::addOpacityTextureToPbrMaterial(material, texturePath, TextureChannel::eR);
+}
+
+bool usdex::core::addRoughnessTextureToPbrMaterial(UsdShadeMaterial& material, const SdfAssetPath& texturePath, TextureChannel channel)
+{
+    return ::addChannelFloatTextureToPbrMaterial(
+        material, // material
+        texturePath, // texturePath
+        _tokens->specular_roughness, // surfaceInputName
+        0.3f, // defaultValue
+        _tokens->mtlxRoughnessChannelTexName, // textureShaderPrimName
+        _tokens->mtlxRoughnessExtractName, // extractShaderPrimName
+        _tokens->uvTexRoughnessName, // textureMaterialInterfaceName
+        _tokens->roughness, // materialInputNameToRemove
+        static_cast<PreviewChannelTextureFn>(&usdex::core::addRoughnessTextureToPreviewMaterial), // addUpsTextureFunc
+        _tokens->roughness, // upsShaderInputName
+        channel // channel
+    );
+}
+
+bool usdex::core::addMetallicTextureToPbrMaterial(UsdShadeMaterial& material, const SdfAssetPath& texturePath, TextureChannel channel)
+{
+    return ::addChannelFloatTextureToPbrMaterial(
+        material, // material
+        texturePath, // texturePath
+        _tokens->base_metalness, // surfaceInputName
+        0.0f, // defaultValue
+        _tokens->mtlxMetallicChannelTexName, // textureShaderPrimName
+        _tokens->mtlxMetallicExtractName, // extractShaderPrimName
+        _tokens->uvTexMetallicName, // textureMaterialInterfaceName
+        _tokens->metallic, // materialInputNameToRemove
+        static_cast<PreviewChannelTextureFn>(&usdex::core::addMetallicTextureToPreviewMaterial), // addUpsTextureFunc
+        _tokens->metallic, // upsShaderInputName
+        channel // channel
+    );
+}
+
+bool usdex::core::addOpacityTextureToPbrMaterial(UsdShadeMaterial& material, const SdfAssetPath& texturePath, TextureChannel channel)
+{
+    return ::addChannelFloatTextureToPbrMaterial(
         material, // material
         texturePath, // texturePath
         _tokens->geometry_opacity, // surfaceInputName
         1.0f, // defaultValue
-        _tokens->mtlxOpacityTexName, // textureShaderPrimName
-        _tokens->uvTexOpacityName, // materialInterfaceName
+        _tokens->mtlxOpacityChannelTexName, // textureShaderPrimName
+        _tokens->mtlxOpacityExtractName, // extractShaderPrimName
+        _tokens->uvTexOpacityName, // textureMaterialInterfaceName
         _tokens->opacity, // materialInputNameToRemove
-        usdex::core::addOpacityTextureToPreviewMaterial, // addUpsTextureFunc
-        _tokens->opacity // upsShaderInputName
+        static_cast<PreviewChannelTextureFn>(&usdex::core::addOpacityTextureToPreviewMaterial), // addUpsTextureFunc
+        _tokens->opacity, // upsShaderInputName
+        channel // channel
     );
 }
 

@@ -142,6 +142,7 @@ __all__ = [
     "addPreviewMaterialInterface",
     "removeMaterialInterface",
     "ColorSpace",
+    "TextureChannel",
     "getColorSpaceToken",
     "sRgbToLinear",
     "linearToSrgb",
