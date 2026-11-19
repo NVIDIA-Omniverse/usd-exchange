@@ -10,6 +10,8 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <optional>
+
 using namespace usdex::core;
 using namespace pybind11;
 using namespace pxr;
@@ -566,11 +568,25 @@ void bindMaterialAlgo(module& m)
         )"
     );
 
+    ::enum_<TextureChannel>(m, "TextureChannel", "Image channel sampled by a scalar texture reader")
+        .value("eR", TextureChannel::eR, "Red channel, the first channel of the image")
+        .value("eG", TextureChannel::eG, "Green channel")
+        .value("eB", TextureChannel::eB, "Blue channel")
+        .value("eA", TextureChannel::eA, "Alpha channel");
+
     m.def(
         "addRoughnessTextureToPbrMaterial",
-        &addRoughnessTextureToPbrMaterial,
+        [](UsdShadeMaterial& material, const SdfAssetPath& texturePath, std::optional<TextureChannel> channel)
+        {
+            if (channel)
+            {
+                return addRoughnessTextureToPbrMaterial(material, texturePath, *channel);
+            }
+            return addRoughnessTextureToPbrMaterial(material, texturePath);
+        },
         arg("material"),
         arg("texturePath"),
+        arg("channel") = std::nullopt,
         R"(
             Adds a single channel roughness texture to an OpenPBR material
 
@@ -579,6 +595,12 @@ void bindMaterialAlgo(module& m)
             Args:
                 material: The material prim
                 texturePath: The ``Sdf.AssetPath`` for the texture
+                channel: The image channel to read, as a ``TextureChannel``. Omit it, or pass ``None``, to sample the red channel, the same
+                    network as ``TextureChannel.eR``. Preview connects the matching ``UsdUVTexture`` output and MaterialX reads
+                    ``ND_tiledimage_vector4``, then selects the channel with ``ND_extract_vector4`` (``index`` 0 for ``r``, 1 for ``g``, 2 for ``b``,
+                    3 for ``a``). The vector image is not color managed.
+                    Pass the same texture with ``TextureChannel.eG`` here and ``TextureChannel.eB`` to the metallic helper to sample a packed
+                    metallic-roughness image. Preview ``occlusion`` stays unconnected.
 
             Returns:
                 Whether or not the texture was added to the material
@@ -587,9 +609,17 @@ void bindMaterialAlgo(module& m)
 
     m.def(
         "addMetallicTextureToPbrMaterial",
-        &addMetallicTextureToPbrMaterial,
+        [](UsdShadeMaterial& material, const SdfAssetPath& texturePath, std::optional<TextureChannel> channel)
+        {
+            if (channel)
+            {
+                return addMetallicTextureToPbrMaterial(material, texturePath, *channel);
+            }
+            return addMetallicTextureToPbrMaterial(material, texturePath);
+        },
         arg("material"),
         arg("texturePath"),
+        arg("channel") = std::nullopt,
         R"(
             Adds a single channel metallic texture to an OpenPBR material
 
@@ -598,6 +628,11 @@ void bindMaterialAlgo(module& m)
             Args:
                 material: The material prim
                 texturePath: The ``Sdf.AssetPath`` for the texture
+                channel: The image channel to read, as a ``TextureChannel``. Omit it, or pass ``None``, to sample the red channel, the same
+                    network as ``TextureChannel.eR``. Preview connects the matching ``UsdUVTexture`` output and MaterialX reads
+                    ``ND_tiledimage_vector4``, then selects the channel with ``ND_extract_vector4`` (``index`` 0 for ``r``, 1 for ``g``, 2 for ``b``,
+                    3 for ``a``). The selected float drives ``base_metalness``.
+                    The vector image is not color managed.
 
             Returns:
                 Whether or not the texture was added to the material
@@ -606,9 +641,17 @@ void bindMaterialAlgo(module& m)
 
     m.def(
         "addOpacityTextureToPbrMaterial",
-        &addOpacityTextureToPbrMaterial,
+        [](UsdShadeMaterial& material, const SdfAssetPath& texturePath, std::optional<TextureChannel> channel)
+        {
+            if (channel)
+            {
+                return addOpacityTextureToPbrMaterial(material, texturePath, *channel);
+            }
+            return addOpacityTextureToPbrMaterial(material, texturePath);
+        },
         arg("material"),
         arg("texturePath"),
+        arg("channel") = std::nullopt,
         R"(
             Adds a single channel opacity texture to an OpenPBR material
 
@@ -617,6 +660,11 @@ void bindMaterialAlgo(module& m)
             Args:
                 material: The material prim
                 texturePath: The ``Sdf.AssetPath`` for the texture
+                channel: The image channel to read, as a ``TextureChannel``. Omit it, or pass ``None``, to sample the red channel, the same
+                    network as ``TextureChannel.eR``. Preview connects the matching ``UsdUVTexture`` output and MaterialX reads
+                    ``ND_tiledimage_vector4``, then selects the channel with ``ND_extract_vector4`` (``index`` 0 for ``r``, 1 for ``g``, 2 for ``b``,
+                    3 for ``a``). The selected float drives ``geometry_opacity``.
+                    The vector image is not color managed. Pass a color texture with ``TextureChannel.eA`` to sample its alpha channel.
 
             Returns:
                 Whether or not the texture was added to the material
@@ -770,9 +818,17 @@ void bindMaterialAlgo(module& m)
 
     m.def(
         "addRoughnessTextureToPreviewMaterial",
-        &addRoughnessTextureToPreviewMaterial,
+        [](UsdShadeMaterial& material, const SdfAssetPath& texturePath, std::optional<TextureChannel> channel)
+        {
+            if (channel)
+            {
+                return addRoughnessTextureToPreviewMaterial(material, texturePath, *channel);
+            }
+            return addRoughnessTextureToPreviewMaterial(material, texturePath);
+        },
         arg("material"),
         arg("texturePath"),
+        arg("channel") = std::nullopt,
         R"(
             Adds a single channel roughness texture to a preview material
 
@@ -784,6 +840,9 @@ void bindMaterialAlgo(module& m)
             Args:
                 material: The material prim
                 texturePath: The ``Sdf.AssetPath`` for the texture
+                channel: The image channel to read, as a ``TextureChannel``. Omit it, or pass ``None``, to sample the red channel
+                    through the original network. When provided, ``roughness`` is connected to the matching ``UsdUVTexture`` output
+                    (``r``, ``g``, ``b``, or ``a``).
 
             Returns:
                 Whether or not the texture was added to the material
@@ -792,9 +851,17 @@ void bindMaterialAlgo(module& m)
 
     m.def(
         "addMetallicTextureToPreviewMaterial",
-        &addMetallicTextureToPreviewMaterial,
+        [](UsdShadeMaterial& material, const SdfAssetPath& texturePath, std::optional<TextureChannel> channel)
+        {
+            if (channel)
+            {
+                return addMetallicTextureToPreviewMaterial(material, texturePath, *channel);
+            }
+            return addMetallicTextureToPreviewMaterial(material, texturePath);
+        },
         arg("material"),
         arg("texturePath"),
+        arg("channel") = std::nullopt,
         R"(
             Adds a single channel metallic texture to a preview material
 
@@ -806,6 +873,9 @@ void bindMaterialAlgo(module& m)
             Args:
                 material: The material prim
                 texturePath: The ``Sdf.AssetPath`` for the texture
+                channel: The image channel to read, as a ``TextureChannel``. Omit it, or pass ``None``, to sample the red channel
+                    through the original network. When provided, ``metallic`` is connected to the matching ``UsdUVTexture`` output
+                    (``r``, ``g``, ``b``, or ``a``).
 
             Returns:
                 Whether or not the texture was added to the material
@@ -814,9 +884,17 @@ void bindMaterialAlgo(module& m)
 
     m.def(
         "addOpacityTextureToPreviewMaterial",
-        &addOpacityTextureToPreviewMaterial,
+        [](UsdShadeMaterial& material, const SdfAssetPath& texturePath, std::optional<TextureChannel> channel)
+        {
+            if (channel)
+            {
+                return addOpacityTextureToPreviewMaterial(material, texturePath, *channel);
+            }
+            return addOpacityTextureToPreviewMaterial(material, texturePath);
+        },
         arg("material"),
         arg("texturePath"),
+        arg("channel") = std::nullopt,
         R"(
             Adds a single channel opacity texture to a preview material
 
@@ -825,9 +903,17 @@ void bindMaterialAlgo(module& m)
             The texture will be sampled using texture coordinates from the default UV set (generally named ``primvars:st``)
             and will be set to "repeat", wrapping around the texture if UV coordinates exceed the [0,1] range in either axis.
 
+            In addition to driving the ``opacity`` input, these additional shader inputs will be set explicitly, to produce better masked geometry:
+
+                - UsdPreviewSurface: ``ior = 1.0``
+                - UsdPreviewSurface: ``opacityThreshold = float_epsilon`` (just greater than zero)
+
             Args:
                 material: The material prim
                 texturePath: The ``Sdf.AssetPath`` for the texture
+                channel: The image channel to read, as a ``TextureChannel``. Omit it, or pass ``None``, to sample the red channel
+                    through the original network. When provided, ``opacity`` is connected to the matching ``UsdUVTexture`` output
+                    (``r``, ``g``, ``b``, or ``a``). Pass a color texture with ``TextureChannel.eA`` to sample its alpha channel.
 
             Returns:
                 Whether or not the texture was added to the material

@@ -331,6 +331,17 @@ USDEX_API bool addNormalTextureToPreviewMaterial(pxr::UsdShadeMaterial& material
 //! @returns Whether or not the texture was added to the material
 USDEX_API bool addOrmTextureToPreviewMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath);
 
+//! Image channel sampled by a scalar texture reader
+// clang-format off
+enum class TextureChannel
+{
+    eR, //!< Red channel, the first channel of the image
+    eG, //!< Green channel
+    eB, //!< Blue channel
+    eA, //!< Alpha channel
+};
+// clang-format on
+
 //! Adds a single channel roughness texture to a preview material
 //!
 //! It is expected that the material was created by `definePreviewMaterial()`
@@ -346,6 +357,28 @@ USDEX_API bool addOrmTextureToPreviewMaterial(pxr::UsdShadeMaterial& material, c
 //! @returns Whether or not the texture was added to the material
 USDEX_API bool addRoughnessTextureToPreviewMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath);
 
+//! Adds a roughness texture to a preview material, sampling one image channel
+//!
+//! `channel` selects the `UsdUVTexture` output connected to `roughness`: `outputs:r`, `outputs:g`, `outputs:b`, or `outputs:a`.
+//! The overload above keeps its signature and always connects `outputs:r`.
+//!
+//! Pass the same texture to this function with `TextureChannel::eG` and to `addMetallicTextureToPreviewMaterial()` with `TextureChannel::eB`
+//! to sample a packed metallic-roughness image. Preview `occlusion` stays unconnected.
+//!
+//! It is expected that the material was created by `definePreviewMaterial()`
+//!
+//! The texture will be sampled using texture coordinates from the default UV set (generally named `primvars:st`)
+//! and will be set to "repeat", wrapping around the texture if UV coordinates exceed the [0,1] range in either axis.
+//!
+//! @note If you intend to create a Material Interface, it is preferable to author all initial shader attributes (including textures)
+//! *before* calling `addPreviewMaterialInterface()`. This function will not attempt to reconcile any existing inputs on the Material.
+//!
+//! @param material The material prim
+//! @param texturePath The `SdfAssetPath` to the texture file
+//! @param channel The image channel to read
+//! @returns Whether or not the texture was added to the material
+USDEX_API bool addRoughnessTextureToPreviewMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath, TextureChannel channel);
+
 //! Adds a single channel metallic texture to a preview material
 //!
 //! It is expected that the material was created by `definePreviewMaterial()`
@@ -360,6 +393,25 @@ USDEX_API bool addRoughnessTextureToPreviewMaterial(pxr::UsdShadeMaterial& mater
 //! @param texturePath The `SdfAssetPath` to the texture file
 //! @returns Whether or not the texture was added to the material
 USDEX_API bool addMetallicTextureToPreviewMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath);
+
+//! Adds a metallic texture to a preview material, sampling one image channel
+//!
+//! `channel` selects the `UsdUVTexture` output connected to `metallic`: `outputs:r`, `outputs:g`, `outputs:b`, or `outputs:a`.
+//! The overload above keeps its signature and always connects `outputs:r`.
+//!
+//! It is expected that the material was created by `definePreviewMaterial()`
+//!
+//! The texture will be sampled using texture coordinates from the default UV set (generally named `primvars:st`)
+//! and will be set to "repeat", wrapping around the texture if UV coordinates exceed the [0,1] range in either axis.
+//!
+//! @note If you intend to create a Material Interface, it is preferable to author all initial shader attributes (including textures)
+//! *before* calling `addPreviewMaterialInterface()`. This function will not attempt to reconcile any existing inputs on the Material.
+//!
+//! @param material The material prim
+//! @param texturePath The `SdfAssetPath` to the texture file
+//! @param channel The image channel to read
+//! @returns Whether or not the texture was added to the material
+USDEX_API bool addMetallicTextureToPreviewMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath, TextureChannel channel);
 
 //! Adds a single channel opacity texture to a preview material
 //!
@@ -379,6 +431,32 @@ USDEX_API bool addMetallicTextureToPreviewMaterial(pxr::UsdShadeMaterial& materi
 //! @param texturePath The `SdfAssetPath` to the texture file
 //! @returns Whether or not the texture was added to the material
 USDEX_API bool addOpacityTextureToPreviewMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath);
+
+//! Adds an opacity texture to a preview material, sampling one image channel
+//!
+//! `channel` selects the `UsdUVTexture` output connected to `opacity`: `outputs:r`, `outputs:g`, `outputs:b`, or `outputs:a`.
+//! The overload above keeps its signature and always connects `outputs:r`.
+//!
+//! Pass a color texture with `TextureChannel::eA` to sample opacity from its alpha channel.
+//! The color texture's `outputs:rgb` connection is unchanged.
+//!
+//! In addition to driving the `opacity` input, these additional shader inputs will be set explicitly, to produce better masked geometry:
+//! - UsdPreviewSurface: `ior = 1.0`
+//! - UsdPreviewSurface: `opacityThreshold = float_epsilon` (just greater than zero)
+//!
+//! It is expected that the material was created by `definePreviewMaterial()`
+//!
+//! The texture will be sampled using texture coordinates from the default UV set (generally named `primvars:st`)
+//! and will be set to "repeat", wrapping around the texture if UV coordinates exceed the [0,1] range in either axis.
+//!
+//! @note If you intend to create a Material Interface, it is preferable to author all initial shader attributes (including textures)
+//! *before* calling `addPreviewMaterialInterface()`. This function will not attempt to reconcile any existing inputs on the Material.
+//!
+//! @param material The material prim
+//! @param texturePath The `SdfAssetPath` to the texture file
+//! @param channel The image channel to read
+//! @returns Whether or not the texture was added to the material
+USDEX_API bool addOpacityTextureToPreviewMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath, TextureChannel channel);
 
 //! Adds an emissive color texture to a preview material
 //!
@@ -591,6 +669,31 @@ USDEX_API bool addOrmTextureToPbrMaterial(pxr::UsdShadeMaterial& material, const
 //! @returns Whether or not the texture was added to the material
 USDEX_API bool addRoughnessTextureToPbrMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath);
 
+//! Adds a roughness texture to an OpenPBR material, sampling one image channel
+//!
+//! `channel` selects the channel read from the texture in both render contexts.
+//!
+//! The universal render context connects the matching `UsdUVTexture` output (`outputs:r`, `outputs:g`, `outputs:b`, or `outputs:a`) to `roughness`.
+//!
+//! The MaterialX render context reads the image with `ND_tiledimage_vector4` and selects the channel with `ND_extract_vector4`
+//! (`index` 0 for `r`, 1 for `g`, 2 for `b`, 3 for `a`). Vector-typed image nodes are not color managed, so the sampled value stays raw.
+//! The selected float drives OpenPBR `specular_roughness`.
+//!
+//! The overload above keeps its signature and samples the red channel, the same network as `TextureChannel::eR`.
+//!
+//! Pass the same texture to this function with `TextureChannel::eG` and to `addMetallicTextureToPbrMaterial()` with `TextureChannel::eB`
+//! to sample a packed metallic-roughness image. Preview `occlusion` stays unconnected.
+//!
+//! It is expected that the material was created by `definePbrMaterial()`
+//!
+//! The texture will be sampled using texture coordinates from the default UV set (generally named `primvars:st`).
+//!
+//! @param material The material prim
+//! @param texturePath The `SdfAssetPath` to the texture file
+//! @param channel The image channel to read
+//! @returns Whether or not the texture was added to the material
+USDEX_API bool addRoughnessTextureToPbrMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath, TextureChannel channel);
+
 //! Adds a single channel metallic texture to an OpenPBR material
 //!
 //! It is expected that the material was created by `definePbrMaterial()`
@@ -602,6 +705,28 @@ USDEX_API bool addRoughnessTextureToPbrMaterial(pxr::UsdShadeMaterial& material,
 //! @returns Whether or not the texture was added to the material
 USDEX_API bool addMetallicTextureToPbrMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath);
 
+//! Adds a metallic texture to an OpenPBR material, sampling one image channel
+//!
+//! `channel` selects the channel read from the texture in both render contexts.
+//!
+//! The universal render context connects the matching `UsdUVTexture` output (`outputs:r`, `outputs:g`, `outputs:b`, or `outputs:a`) to `metallic`.
+//!
+//! The MaterialX render context reads the image with `ND_tiledimage_vector4` and selects the channel with `ND_extract_vector4`
+//! (`index` 0 for `r`, 1 for `g`, 2 for `b`, 3 for `a`). Vector-typed image nodes are not color managed, so the sampled value stays raw.
+//! The selected float drives OpenPBR `base_metalness`.
+//!
+//! The overload above keeps its signature and samples the red channel, the same network as `TextureChannel::eR`.
+//!
+//! It is expected that the material was created by `definePbrMaterial()`
+//!
+//! The texture will be sampled using texture coordinates from the default UV set (generally named `primvars:st`).
+//!
+//! @param material The material prim
+//! @param texturePath The `SdfAssetPath` to the texture file
+//! @param channel The image channel to read
+//! @returns Whether or not the texture was added to the material
+USDEX_API bool addMetallicTextureToPbrMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath, TextureChannel channel);
+
 //! Adds a single channel opacity texture to an OpenPBR material
 //!
 //! It is expected that the material was created by `definePbrMaterial()`
@@ -612,6 +737,31 @@ USDEX_API bool addMetallicTextureToPbrMaterial(pxr::UsdShadeMaterial& material, 
 //! @param texturePath The `SdfAssetPath` to the texture file
 //! @returns Whether or not the texture was added to the material
 USDEX_API bool addOpacityTextureToPbrMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath);
+
+//! Adds an opacity texture to an OpenPBR material, sampling one image channel
+//!
+//! `channel` selects the channel read from the texture in both render contexts.
+//!
+//! The universal render context connects the matching `UsdUVTexture` output (`outputs:r`, `outputs:g`, `outputs:b`, or `outputs:a`) to `opacity`.
+//! In addition, the Preview network sets `ior = 1.0` and `opacityThreshold` just above zero, matching `addOpacityTextureToPreviewMaterial()`.
+//!
+//! The MaterialX render context reads the image with `ND_tiledimage_vector4` and selects the channel with `ND_extract_vector4`
+//! (`index` 0 for `r`, 1 for `g`, 2 for `b`, 3 for `a`). Vector-typed image nodes are not color managed, so the sampled value stays raw.
+//! The selected float drives OpenPBR `geometry_opacity`.
+//!
+//! The overload above keeps its signature and samples the red channel, the same network as `TextureChannel::eR`.
+//!
+//! Pass a color texture with `TextureChannel::eA` to sample opacity from its alpha channel. The color reader stays an RGB texture.
+//!
+//! It is expected that the material was created by `definePbrMaterial()`
+//!
+//! The texture will be sampled using texture coordinates from the default UV set (generally named `primvars:st`).
+//!
+//! @param material The material prim
+//! @param texturePath The `SdfAssetPath` to the texture file
+//! @param channel The image channel to read
+//! @returns Whether or not the texture was added to the material
+USDEX_API bool addOpacityTextureToPbrMaterial(pxr::UsdShadeMaterial& material, const pxr::SdfAssetPath& texturePath, TextureChannel channel);
 
 //! Adds an emissive color texture to an OpenPBR material
 //!

@@ -886,6 +886,9 @@ class PreviewMaterialHelpersMixin:
         colorSpace: usdex.core.ColorSpace,
         fallbackColor: Gf.Vec3f,
         connectionInfo: List[Tuple[str, Sdf.ValueTypeName, str]],
+        fallbackAlpha: float = 1.0,
+        checkFallback: bool = True,
+        checkFileValueCleared: bool = True,
     ):
         uvReader = UsdShade.Shader(material.GetPrim().GetChild("Primvar_st_float2"))
         self.assertTrue(uvReader)
@@ -902,8 +905,10 @@ class PreviewMaterialHelpersMixin:
         isPbr = bool(mtlxOutput) and mtlxOutput.HasConnectedSource()
         if isPbr:
             self.assertTrue(fileInput.HasConnectedSource())
-            # PBR helpers connect inputs:file to the Material Interface and leave no authored value.
-            self.assertFalse(fileInput.GetAttr().HasAuthoredValue())
+            # PBR helpers connect inputs:file to the Material Interface and leave no authored value in the edit target.
+            # A weaker layer's authored value can remain when the connection is made from a stronger layer.
+            if checkFileValueCleared:
+                self.assertFalse(fileInput.GetAttr().HasAuthoredValue())
             source, sourceName, sourceType = fileInput.GetConnectedSource()
             self.assertEqual(sourceType, UsdShade.AttributeType.Input)
             self.assertEqual(source.GetInput(sourceName), material.GetInput(textureReaderName))
@@ -913,8 +918,11 @@ class PreviewMaterialHelpersMixin:
             self.assertEqual(fileInput.GetAttr().Get().path, texture)
 
         self.assertEqual(textureReader.GetInput("sourceColorSpace").GetAttr().Get(), usdex.core.getColorSpaceToken(colorSpace))
-        # fallback is a float4 with a solid alpha channel
-        self.assertEqual(textureReader.GetInput("fallback").GetAttr().Get(), Gf.Vec4f(fallbackColor[0], fallbackColor[1], fallbackColor[2], 1.0))
+        # fallback is a float4. Unused alpha stays 1 unless the reader samples the alpha channel.
+        if checkFallback:
+            self.assertEqual(
+                textureReader.GetInput("fallback").GetAttr().Get(), Gf.Vec4f(fallbackColor[0], fallbackColor[1], fallbackColor[2], fallbackAlpha)
+            )
         # tex coord input is driven by the tex coord reader
         self.assertTrue(textureReader.GetInput("st").HasConnectedSource())
         self.assertEqual(textureReader.GetInput("st").GetConnectedSource()[0].GetOutputs()[0].GetAttr(), uvReader.GetOutput("result").GetAttr())
@@ -1442,6 +1450,113 @@ class DefinePreviewMaterialTest(PreviewMaterialHelpersMixin, usdex.test.DefineFu
         self.assertGreater(surface.GetInput("opacityThreshold").GetAttr().Get(), 0)
         self.assertLess(surface.GetInput("opacityThreshold").GetAttr().Get(), 1e-6)
 
+        self.assertIsValidUsd(stage)
+
+    def testAddScalarTextureChannels(self):
+        stage = Usd.Stage.CreateInMemory()
+        usdex.core.configureStage(stage, self.defaultPrimName, self.defaultUpAxis, self.defaultLinearUnits, self.defaultAuthoringMetadata)
+        materials = UsdGeom.Scope.Define(stage, stage.GetDefaultPrim().GetPath().AppendChild(UsdUtils.GetMaterialsScopeName())).GetPrim()
+        texture = Sdf.AssetPath(self.tmpFile(name="scalar", ext="png"))
+
+        # Each scalar helper with its texture reader name, surface input, and test value,
+        # crossed with each TextureChannel and its output token and fallback index
+        cases = [
+            ("roughness", usdex.core.addRoughnessTextureToPreviewMaterial, "RoughnessTexture", "roughness", 0.25),
+            ("metallic", usdex.core.addMetallicTextureToPreviewMaterial, "MetallicTexture", "metallic", 0.5),
+            ("opacity", usdex.core.addOpacityTextureToPreviewMaterial, "OpacityTexture", "opacity", 0.75),
+        ]
+        channels = [
+            (usdex.core.TextureChannel.eR, "r", 0),
+            (usdex.core.TextureChannel.eG, "g", 1),
+            (usdex.core.TextureChannel.eB, "b", 2),
+            (usdex.core.TextureChannel.eA, "a", 3),
+        ]
+
+        for inputName, addTexture, readerName, surfaceInput, value in cases:
+            for channel, outputName, index in channels:
+                fallback = [0.0, 0.0, 0.0, 1.0]
+                fallback[index] = value
+                material = usdex.core.definePreviewMaterial(
+                    materials,
+                    f"{inputName}_{outputName}",
+                    Gf.Vec3f(0.8, 0.8, 0.8),
+                    **{inputName: value},
+                )
+                result = addTexture(material, texture, channel=channel)
+                self.assertTrue(result)
+                self.assertValidPreviewMaterialTextureNetwork(
+                    material,
+                    texture,
+                    textureReaderName=readerName,
+                    colorSpace=usdex.core.ColorSpace.eRaw,
+                    fallbackColor=Gf.Vec3f(fallback[0], fallback[1], fallback[2]),
+                    connectionInfo=[(surfaceInput, Sdf.ValueTypeNames.Float, outputName)],
+                    fallbackAlpha=fallback[3],
+                )
+                if inputName == "opacity":
+                    surface = usdex.core.computeEffectivePreviewSurfaceShader(material)
+                    self.assertEqual(surface.GetInput("ior").GetAttr().Get(), 1.0)
+                    self.assertGreater(surface.GetInput("opacityThreshold").GetAttr().Get(), 0)
+                    self.assertLess(surface.GetInput("opacityThreshold").GetAttr().Get(), 1e-6)
+
+        self.assertIsValidUsd(stage)
+
+    def testPackedRoughnessMetallicChannels(self):
+        stage = Usd.Stage.CreateInMemory()
+        usdex.core.configureStage(stage, self.defaultPrimName, self.defaultUpAxis, self.defaultLinearUnits, self.defaultAuthoringMetadata)
+        materials = UsdGeom.Scope.Define(stage, stage.GetDefaultPrim().GetPath().AppendChild(UsdUtils.GetMaterialsScopeName())).GetPrim()
+        texture = Sdf.AssetPath(self.tmpFile(name="mr", ext="png"))
+        material = usdex.core.definePreviewMaterial(materials, "Packed", Gf.Vec3f(0.8, 0.8, 0.8), roughness=0.25, metallic=0.5)
+
+        self.assertTrue(usdex.core.addRoughnessTextureToPreviewMaterial(material, texture, channel=usdex.core.TextureChannel.eG))
+        self.assertTrue(usdex.core.addMetallicTextureToPreviewMaterial(material, texture, channel=usdex.core.TextureChannel.eB))
+        self.assertValidPreviewMaterialTextureNetwork(
+            material,
+            texture,
+            textureReaderName="RoughnessTexture",
+            colorSpace=usdex.core.ColorSpace.eRaw,
+            fallbackColor=Gf.Vec3f(0.0, 0.25, 0.0),
+            connectionInfo=[("roughness", Sdf.ValueTypeNames.Float, "g")],
+        )
+        self.assertValidPreviewMaterialTextureNetwork(
+            material,
+            texture,
+            textureReaderName="MetallicTexture",
+            colorSpace=usdex.core.ColorSpace.eRaw,
+            fallbackColor=Gf.Vec3f(0.0, 0.0, 0.5),
+            connectionInfo=[("metallic", Sdf.ValueTypeNames.Float, "b")],
+        )
+        surface = usdex.core.computeEffectivePreviewSurfaceShader(material)
+        self.assertFalse(surface.GetInput("occlusion"))
+        self.assertIsValidUsd(stage)
+
+    def testOpacityFromColorAlpha(self):
+        stage = Usd.Stage.CreateInMemory()
+        usdex.core.configureStage(stage, self.defaultPrimName, self.defaultUpAxis, self.defaultLinearUnits, self.defaultAuthoringMetadata)
+        materials = UsdGeom.Scope.Define(stage, stage.GetDefaultPrim().GetPath().AppendChild(UsdUtils.GetMaterialsScopeName())).GetPrim()
+        texture = Sdf.AssetPath(self.tmpFile(name="base", ext="png"))
+        color = Gf.Vec3f(0.2, 0.3, 0.4)
+        material = usdex.core.definePreviewMaterial(materials, "ColorAlpha", color, opacity=0.75)
+
+        self.assertTrue(usdex.core.addColorTextureToPreviewMaterial(material, texture))
+        self.assertTrue(usdex.core.addOpacityTextureToPreviewMaterial(material, texture, channel=usdex.core.TextureChannel.eA))
+        self.assertValidPreviewMaterialTextureNetwork(
+            material,
+            texture,
+            textureReaderName="ColorTexture",
+            colorSpace=usdex.core.ColorSpace.eAuto,
+            fallbackColor=color,
+            connectionInfo=[("diffuseColor", Sdf.ValueTypeNames.Color3f, "rgb")],
+        )
+        self.assertValidPreviewMaterialTextureNetwork(
+            material,
+            texture,
+            textureReaderName="OpacityTexture",
+            colorSpace=usdex.core.ColorSpace.eRaw,
+            fallbackColor=Gf.Vec3f(0.0, 0.0, 0.0),
+            connectionInfo=[("opacity", Sdf.ValueTypeNames.Float, "a")],
+            fallbackAlpha=0.75,
+        )
         self.assertIsValidUsd(stage)
 
     def testAddEmissiveColor(self):
@@ -2355,26 +2470,17 @@ class DefinePbrMaterialTest(PreviewMaterialHelpersMixin, usdex.test.DefineFuncti
             result = usdex.core.addRoughnessTextureToPbrMaterial(material, texture)
             self.assertTrue(result)
 
-            texShader = self.assertValidPbrTiledImageCommon(
-                material,
-                texShaderName="MtlxRoughnessTexture",
-                expectedShaderId="ND_tiledimage_float",
-                texture=texture,
-                expectedFileColorSpace=Gf.ColorSpaceNames.Data,
-            )
-            self.assertAlmostEqual(texShader.GetInput("default").GetAttr().Get(), 0.1)
-            surface = usdex.core.computeEffectiveMtlxSurfaceShader(material)
-            self.assertTrue(surface.GetInput("specular_roughness").HasConnectedSource())
-            self.assertFalse(surface.GetInput("specular_roughness").GetAttr().HasAuthoredValue())
-
-            # Verify the UPS texture network was also created
-            self.assertValidPreviewMaterialTextureNetwork(
+            self._assertChannelFloatPbrTexture(
                 material,
                 texture,
-                textureReaderName="RoughnessTexture",
-                colorSpace=usdex.core.ColorSpace.eRaw,
-                fallbackColor=Gf.Vec3f(0.1, 0.0, 0.0),
-                connectionInfo=[("roughness", Sdf.ValueTypeNames.Float, "r")],
+                texShaderName="MtlxRoughnessChannelTexture",
+                extractShaderName="MtlxRoughnessExtract",
+                surfaceInputName="specular_roughness",
+                previewInputName="roughness",
+                previewReaderName="RoughnessTexture",
+                outputName="r",
+                index=0,
+                value=0.1,
             )
             self.assertIsValidUsd(stage)
 
@@ -2389,26 +2495,17 @@ class DefinePbrMaterialTest(PreviewMaterialHelpersMixin, usdex.test.DefineFuncti
             result = usdex.core.addMetallicTextureToPbrMaterial(material, texture)
             self.assertTrue(result)
 
-            texShader = self.assertValidPbrTiledImageCommon(
-                material,
-                texShaderName="MtlxMetallicTexture",
-                expectedShaderId="ND_tiledimage_float",
-                texture=texture,
-                expectedFileColorSpace=Gf.ColorSpaceNames.Data,
-            )
-            self.assertAlmostEqual(texShader.GetInput("default").GetAttr().Get(), 0.9)
-            surface = usdex.core.computeEffectiveMtlxSurfaceShader(material)
-            self.assertTrue(surface.GetInput("base_metalness").HasConnectedSource())
-            self.assertFalse(surface.GetInput("base_metalness").GetAttr().HasAuthoredValue())
-
-            # Verify the UPS texture network was also created
-            self.assertValidPreviewMaterialTextureNetwork(
+            self._assertChannelFloatPbrTexture(
                 material,
                 texture,
-                textureReaderName="MetallicTexture",
-                colorSpace=usdex.core.ColorSpace.eRaw,
-                fallbackColor=Gf.Vec3f(0.9, 0.0, 0.0),
-                connectionInfo=[("metallic", Sdf.ValueTypeNames.Float, "r")],
+                texShaderName="MtlxMetallicChannelTexture",
+                extractShaderName="MtlxMetallicExtract",
+                surfaceInputName="base_metalness",
+                previewInputName="metallic",
+                previewReaderName="MetallicTexture",
+                outputName="r",
+                index=0,
+                value=0.9,
             )
             self.assertIsValidUsd(stage)
 
@@ -2423,28 +2520,442 @@ class DefinePbrMaterialTest(PreviewMaterialHelpersMixin, usdex.test.DefineFuncti
             result = usdex.core.addOpacityTextureToPbrMaterial(material, texture)
             self.assertTrue(result)
 
-            texShader = self.assertValidPbrTiledImageCommon(
-                material,
-                texShaderName="MtlxOpacityTexture",
-                expectedShaderId="ND_tiledimage_float",
-                texture=texture,
-                expectedFileColorSpace=Gf.ColorSpaceNames.Data,
-            )
-            self.assertAlmostEqual(texShader.GetInput("default").GetAttr().Get(), 0.25)
-            surface = usdex.core.computeEffectiveMtlxSurfaceShader(material)
-            self.assertTrue(surface.GetInput("geometry_opacity").HasConnectedSource())
-            self.assertFalse(surface.GetInput("geometry_opacity").GetAttr().HasAuthoredValue())
-
-            # Verify the UPS texture network was also created
-            self.assertValidPreviewMaterialTextureNetwork(
+            self._assertChannelFloatPbrTexture(
                 material,
                 texture,
-                textureReaderName="OpacityTexture",
-                colorSpace=usdex.core.ColorSpace.eRaw,
-                fallbackColor=Gf.Vec3f(0.25, 0.0, 0.0),
-                connectionInfo=[("opacity", Sdf.ValueTypeNames.Float, "r")],
+                texShaderName="MtlxOpacityChannelTexture",
+                extractShaderName="MtlxOpacityExtract",
+                surfaceInputName="geometry_opacity",
+                previewInputName="opacity",
+                previewReaderName="OpacityTexture",
+                outputName="r",
+                index=0,
+                value=0.25,
             )
             self.assertIsValidUsd(stage)
+
+    # Assert a channel overload reads ND_tiledimage_vector4, extracts that channel, and connects it to the OpenPBR input and the Preview output
+    def _assertChannelFloatPbrTexture(
+        self,
+        material: UsdShade.Material,
+        texture: Sdf.AssetPath,
+        texShaderName: str,
+        extractShaderName: str,
+        surfaceInputName: str,
+        previewInputName: str,
+        previewReaderName: str,
+        outputName: str,
+        index: int,
+        value: float,
+        weakerLayerFileValue: bool = False,
+    ):
+        # weakerLayerFileValue is True when the Preview file value was authored in a weaker layer than the edit target
+        components = [0.0, 0.0, 0.0, 1.0]
+        components[index] = value
+        texShader = self.assertValidPbrTiledImageCommon(
+            material,
+            texShaderName=texShaderName,
+            expectedShaderId="ND_tiledimage_vector4",
+            texture=texture,
+            expectedFileColorSpace=Gf.ColorSpaceNames.Data,
+        )
+        self.assertEqual(texShader.GetInput("default").GetAttr().GetTypeName(), Sdf.ValueTypeNames.Float4)
+        self.assertEqual(texShader.GetOutput("out").GetAttr().GetTypeName(), Sdf.ValueTypeNames.Float4)
+        self.assertEqual(texShader.GetInput("default").GetAttr().Get(), Gf.Vec4f(*components))
+
+        extract = UsdShade.Shader(material.GetPrim().GetChild(extractShaderName))
+        self.assertTrue(extract)
+        self.assertEqual(extract.GetShaderId(), "ND_extract_vector4")
+        self.assertEqual(extract.GetInput("in").GetAttr().GetTypeName(), Sdf.ValueTypeNames.Float4)
+        self.assertEqual(extract.GetOutput("out").GetAttr().GetTypeName(), Sdf.ValueTypeNames.Float)
+        self.assertEqual(extract.GetInput("index").GetAttr().Get(), index)
+        self.assertEqual(extract.GetInput("in").GetConnectedSource()[0].GetOutputs()[0].GetAttr(), texShader.GetOutput("out").GetAttr())
+
+        surface = usdex.core.computeEffectiveMtlxSurfaceShader(material)
+        connected = surface.GetInput(surfaceInputName).GetConnectedSource()
+        self.assertEqual(connected[0].GetPrim(), extract.GetPrim())
+        self.assertEqual(connected[1], "out")
+        self.assertFalse(surface.GetInput(surfaceInputName).GetAttr().HasAuthoredValue())
+
+        self.assertValidPreviewMaterialTextureNetwork(
+            material,
+            texture,
+            textureReaderName=previewReaderName,
+            colorSpace=usdex.core.ColorSpace.eRaw,
+            fallbackColor=Gf.Vec3f(components[0], components[1], components[2]),
+            connectionInfo=[(previewInputName, Sdf.ValueTypeNames.Float, outputName)],
+            fallbackAlpha=components[3],
+            checkFileValueCleared=not weakerLayerFileValue,
+        )
+
+    def _authorLegacyFloatPbrTexture(
+        self,
+        material: UsdShade.Material,
+        texture: Sdf.AssetPath,
+        addPreviewTexture,
+        texShaderName: str,
+        surfaceInputName: str,
+        materialInterfaceName: str,
+        value: float,
+    ):
+        # Write the network that SDK releases before 3.1.0 produced for a scalar texture: the Preview helper, then an
+        # ND_tiledimage_float reader connected straight to the OpenPBR input, with no extract shader.
+        self.assertTrue(addPreviewTexture(material, texture))
+        stage = material.GetPrim().GetStage()
+
+        texCoord = UsdShade.Shader.Define(stage, material.GetPath().AppendChild("MtlxPrimvar_st_float2"))
+        texCoord.SetShaderId("ND_geompropvalue_vector2")
+        texCoord.CreateInput("geomprop", Sdf.ValueTypeNames.String).Set(UsdUtils.GetPrimaryUVSetName())
+
+        matInput = material.CreateInput(materialInterfaceName, Sdf.ValueTypeNames.Asset)
+        matInput.Set(texture)
+        matInput.GetAttr().SetColorSpace(Gf.ColorSpaceNames.Data)
+
+        texShader = UsdShade.Shader.Define(stage, material.GetPath().AppendChild(texShaderName))
+        texShader.SetShaderId("ND_tiledimage_float")
+        texShader.CreateInput("default", Sdf.ValueTypeNames.Float).Set(value)
+        texShader.CreateInput("file", Sdf.ValueTypeNames.Asset).ConnectToSource(matInput)
+        texShader.CreateInput("uvtiling", Sdf.ValueTypeNames.Float2).Set(Gf.Vec2f(1.0, 1.0))
+        texShader.CreateInput("uvoffset", Sdf.ValueTypeNames.Float2).Set(Gf.Vec2f(0.0, 0.0))
+        texShader.CreateInput("texcoord", Sdf.ValueTypeNames.Float2).ConnectToSource(texCoord.CreateOutput("out", Sdf.ValueTypeNames.Float2))
+        texOutput = texShader.CreateOutput("out", Sdf.ValueTypeNames.Float)
+
+        surface = usdex.core.computeEffectiveMtlxSurfaceShader(material)
+        surfaceInput = surface.GetInput(surfaceInputName)
+        surfaceInput.GetAttr().Clear()
+        surfaceInput.ConnectToSource(texOutput)
+
+    def testAddScalarTextureChannels(self):
+        stage = Usd.Stage.CreateInMemory()
+        usdex.core.configureStage(stage, self.defaultPrimName, self.defaultUpAxis, self.defaultLinearUnits, self.defaultAuthoringMetadata)
+        materials = UsdGeom.Scope.Define(stage, stage.GetDefaultPrim().GetPath().AppendChild(UsdUtils.GetMaterialsScopeName())).GetPrim()
+        texture = Sdf.AssetPath(self.tmpFile(name="scalar", ext="png"))
+
+        # Omitting the channel, including an explicit None, samples the red channel with the same network as TextureChannel.eR.
+        omitted = usdex.core.definePbrMaterial(materials, "OmittedChannel", Gf.Vec3f(0.8, 0.8, 0.8), roughness=0.25)
+        self.assertTrue(usdex.core.addRoughnessTextureToPbrMaterial(omitted, texture, channel=None))
+        self._assertChannelFloatPbrTexture(
+            omitted,
+            texture,
+            texShaderName="MtlxRoughnessChannelTexture",
+            extractShaderName="MtlxRoughnessExtract",
+            surfaceInputName="specular_roughness",
+            previewInputName="roughness",
+            previewReaderName="RoughnessTexture",
+            outputName="r",
+            index=0,
+            value=0.25,
+        )
+
+        # Each scalar helper with its MaterialX texture and extract shader names,
+        # OpenPBR and Preview surface inputs, and test value, crossed with each TextureChannel and its output token and index
+        cases = [
+            (
+                "roughness",
+                usdex.core.addRoughnessTextureToPbrMaterial,
+                "MtlxRoughnessChannelTexture",
+                "MtlxRoughnessExtract",
+                "specular_roughness",
+                "roughness",
+                "RoughnessTexture",
+                0.25,
+            ),
+            (
+                "metallic",
+                usdex.core.addMetallicTextureToPbrMaterial,
+                "MtlxMetallicChannelTexture",
+                "MtlxMetallicExtract",
+                "base_metalness",
+                "metallic",
+                "MetallicTexture",
+                0.5,
+            ),
+            (
+                "opacity",
+                usdex.core.addOpacityTextureToPbrMaterial,
+                "MtlxOpacityChannelTexture",
+                "MtlxOpacityExtract",
+                "geometry_opacity",
+                "opacity",
+                "OpacityTexture",
+                0.75,
+            ),
+        ]
+        channels = [
+            (usdex.core.TextureChannel.eR, "r", 0),
+            (usdex.core.TextureChannel.eG, "g", 1),
+            (usdex.core.TextureChannel.eB, "b", 2),
+            (usdex.core.TextureChannel.eA, "a", 3),
+        ]
+
+        for scalarName, addTexture, texName, extractName, surfaceInput, previewInput, readerName, value in cases:
+            for channel, outputName, index in channels:
+                material = usdex.core.definePbrMaterial(
+                    materials,
+                    f"{scalarName}_{outputName}",
+                    Gf.Vec3f(0.8, 0.8, 0.8),
+                    **{scalarName: value},
+                )
+                self.assertTrue(addTexture(material, texture, channel=channel))
+                self._assertChannelFloatPbrTexture(
+                    material,
+                    texture,
+                    texShaderName=texName,
+                    extractShaderName=extractName,
+                    surfaceInputName=surfaceInput,
+                    previewInputName=previewInput,
+                    previewReaderName=readerName,
+                    outputName=outputName,
+                    index=index,
+                    value=value,
+                )
+        self.assertIsValidUsd(stage)
+
+    def testPackedRoughnessMetallicChannels(self):
+        stage = Usd.Stage.CreateInMemory()
+        usdex.core.configureStage(stage, self.defaultPrimName, self.defaultUpAxis, self.defaultLinearUnits, self.defaultAuthoringMetadata)
+        materials = UsdGeom.Scope.Define(stage, stage.GetDefaultPrim().GetPath().AppendChild(UsdUtils.GetMaterialsScopeName())).GetPrim()
+        texture = Sdf.AssetPath(self.tmpFile(name="mr", ext="png"))
+        material = usdex.core.definePbrMaterial(materials, "Packed", Gf.Vec3f(0.8, 0.8, 0.8), roughness=0.25, metallic=0.5)
+
+        self.assertTrue(usdex.core.addRoughnessTextureToPbrMaterial(material, texture, channel=usdex.core.TextureChannel.eG))
+        self.assertTrue(usdex.core.addMetallicTextureToPbrMaterial(material, texture, channel=usdex.core.TextureChannel.eB))
+        self._assertChannelFloatPbrTexture(
+            material,
+            texture,
+            texShaderName="MtlxRoughnessChannelTexture",
+            extractShaderName="MtlxRoughnessExtract",
+            surfaceInputName="specular_roughness",
+            previewInputName="roughness",
+            previewReaderName="RoughnessTexture",
+            outputName="g",
+            index=1,
+            value=0.25,
+        )
+        self._assertChannelFloatPbrTexture(
+            material,
+            texture,
+            texShaderName="MtlxMetallicChannelTexture",
+            extractShaderName="MtlxMetallicExtract",
+            surfaceInputName="base_metalness",
+            previewInputName="metallic",
+            previewReaderName="MetallicTexture",
+            outputName="b",
+            index=2,
+            value=0.5,
+        )
+        surface = usdex.core.computeEffectivePreviewSurfaceShader(material)
+        self.assertFalse(surface.GetInput("occlusion"))
+        self.assertIsValidUsd(stage)
+
+    def testOpacityFromColorAlpha(self):
+        stage = Usd.Stage.CreateInMemory()
+        usdex.core.configureStage(stage, self.defaultPrimName, self.defaultUpAxis, self.defaultLinearUnits, self.defaultAuthoringMetadata)
+        materials = UsdGeom.Scope.Define(stage, stage.GetDefaultPrim().GetPath().AppendChild(UsdUtils.GetMaterialsScopeName())).GetPrim()
+        texture = Sdf.AssetPath(self.tmpFile(name="base", ext="png"))
+        color = Gf.Vec3f(0.2, 0.3, 0.4)
+        material = usdex.core.definePbrMaterial(materials, "ColorAlpha", color, opacity=0.75)
+
+        self.assertTrue(usdex.core.addColorTextureToPbrMaterial(material, texture))
+        self.assertTrue(usdex.core.addOpacityTextureToPbrMaterial(material, texture, channel=usdex.core.TextureChannel.eA))
+
+        colorShader = UsdShade.Shader(material.GetPrim().GetChild("MtlxBaseColorTexture"))
+        self.assertEqual(colorShader.GetShaderId(), "ND_tiledimage_color3")
+        self.assertValidPreviewMaterialTextureNetwork(
+            material,
+            texture,
+            textureReaderName="ColorTexture",
+            colorSpace=usdex.core.ColorSpace.eAuto,
+            fallbackColor=color,
+            connectionInfo=[("diffuseColor", Sdf.ValueTypeNames.Color3f, "rgb")],
+        )
+        self._assertChannelFloatPbrTexture(
+            material,
+            texture,
+            texShaderName="MtlxOpacityChannelTexture",
+            extractShaderName="MtlxOpacityExtract",
+            surfaceInputName="geometry_opacity",
+            previewInputName="opacity",
+            previewReaderName="OpacityTexture",
+            outputName="a",
+            index=3,
+            value=0.75,
+        )
+        self.assertIsValidUsd(stage)
+
+    def _scalarPbrChannelCases(self):
+        # Each scalar helper with its Preview helper, the float reader earlier releases wrote, the vector4 reader,
+        # the extract shader, the OpenPBR and Preview surface inputs, the Preview reader, and the test value
+        return [
+            (
+                "roughness",
+                usdex.core.addRoughnessTextureToPbrMaterial,
+                usdex.core.addRoughnessTextureToPreviewMaterial,
+                "MtlxRoughnessTexture",
+                "MtlxRoughnessChannelTexture",
+                "MtlxRoughnessExtract",
+                "specular_roughness",
+                "roughness",
+                "RoughnessTexture",
+                0.25,
+            ),
+            (
+                "metallic",
+                usdex.core.addMetallicTextureToPbrMaterial,
+                usdex.core.addMetallicTextureToPreviewMaterial,
+                "MtlxMetallicTexture",
+                "MtlxMetallicChannelTexture",
+                "MtlxMetallicExtract",
+                "base_metalness",
+                "metallic",
+                "MetallicTexture",
+                0.5,
+            ),
+            (
+                "opacity",
+                usdex.core.addOpacityTextureToPbrMaterial,
+                usdex.core.addOpacityTextureToPreviewMaterial,
+                "MtlxOpacityTexture",
+                "MtlxOpacityChannelTexture",
+                "MtlxOpacityExtract",
+                "geometry_opacity",
+                "opacity",
+                "OpacityTexture",
+                0.75,
+            ),
+        ]
+
+    def testSwitchChannelOverloadsOnOneMaterial(self):
+        stage = Usd.Stage.CreateInMemory()
+        usdex.core.configureStage(stage, self.defaultPrimName, self.defaultUpAxis, self.defaultLinearUnits, self.defaultAuthoringMetadata)
+        materials = UsdGeom.Scope.Define(stage, stage.GetDefaultPrim().GetPath().AppendChild(UsdUtils.GetMaterialsScopeName())).GetPrim()
+        texture = Sdf.AssetPath(self.tmpFile(name="switch", ext="png"))
+
+        # Alternate between the omitted channel (red), G, and A on one material. Each call must leave a vector4 network
+        # with a single extract shader and no float leftovers, so the property types always match. The scalar moves to the
+        # component of the selected channel in the PBR default and the Preview fallback.
+        sequence = [
+            (None, "r", 0),
+            (usdex.core.TextureChannel.eG, "g", 1),
+            (None, "r", 0),
+            (usdex.core.TextureChannel.eA, "a", 3),
+        ]
+        for scalarName, addPbr, _, _, texName, extractName, surfaceInput, previewInput, readerName, value in self._scalarPbrChannelCases():
+            material = usdex.core.definePbrMaterial(materials, f"{scalarName}Switch", Gf.Vec3f(0.8, 0.8, 0.8), **{scalarName: value})
+            for channel, outputName, index in sequence:
+                self.assertTrue(addPbr(material, texture, channel=channel))
+                # The fallback is checked here: each call moves the scalar to the selected channel's component of the
+                # OpenPBR default and the Preview fallback, so an earlier call's component must not remain.
+                self._assertChannelFloatPbrTexture(
+                    material,
+                    texture,
+                    texShaderName=texName,
+                    extractShaderName=extractName,
+                    surfaceInputName=surfaceInput,
+                    previewInputName=previewInput,
+                    previewReaderName=readerName,
+                    outputName=outputName,
+                    index=index,
+                    value=value,
+                )
+            self.assertIsValidUsd(stage)
+
+    def testReauthorLegacyFloatTextureSameLayer(self):
+        stage = Usd.Stage.CreateInMemory()
+        usdex.core.configureStage(stage, self.defaultPrimName, self.defaultUpAxis, self.defaultLinearUnits, self.defaultAuthoringMetadata)
+        materials = UsdGeom.Scope.Define(stage, stage.GetDefaultPrim().GetPath().AppendChild(UsdUtils.GetMaterialsScopeName())).GetPrim()
+        texture = Sdf.AssetPath(self.tmpFile(name="legacy", ext="png"))
+
+        # Re-author a legacy network (ND_tiledimage_float, no extract shader) in the same layer, first with the channel omitted and then with channel G.
+        # Its float default is carried into the selected component of the new vector4 default.
+        for (
+            scalarName,
+            addPbr,
+            addPreview,
+            legacyName,
+            texName,
+            extractName,
+            surfaceInput,
+            previewInput,
+            readerName,
+            value,
+        ) in self._scalarPbrChannelCases():
+            for channel, outputName, index in [(None, "r", 0), (usdex.core.TextureChannel.eG, "g", 1)]:
+                material = usdex.core.definePbrMaterial(materials, f"Legacy{scalarName}{outputName}", Gf.Vec3f(0.8, 0.8, 0.8), **{scalarName: value})
+                self._authorLegacyFloatPbrTexture(material, texture, addPreview, legacyName, surfaceInput, readerName, value)
+
+                self.assertTrue(addPbr(material, texture, channel=channel))
+                self._assertChannelFloatPbrTexture(
+                    material,
+                    texture,
+                    texShaderName=texName,
+                    extractShaderName=extractName,
+                    surfaceInputName=surfaceInput,
+                    previewInputName=previewInput,
+                    previewReaderName=readerName,
+                    outputName=outputName,
+                    index=index,
+                    value=value,
+                )
+                # the legacy float reader is left untouched, and the vector4 reader uses its own prim name
+                legacy = UsdShade.Shader(material.GetPrim().GetChild(legacyName))
+                self.assertEqual(legacy.GetShaderId(), "ND_tiledimage_float")
+            self.assertIsValidUsd(stage)
+
+    def testReauthorLegacyFloatTextureFromStrongerLayer(self):
+        texture = Sdf.AssetPath(self.tmpFile(name="legacyStronger", ext="png"))
+
+        # The material and its legacy float reader are authored in a weaker layer, then re-authored from a stronger layer
+        for (
+            scalarName,
+            addPbr,
+            addPreview,
+            legacyName,
+            texName,
+            extractName,
+            surfaceInput,
+            previewInput,
+            readerName,
+            value,
+        ) in self._scalarPbrChannelCases():
+            for channel, outputName, index in [(None, "r", 0), (usdex.core.TextureChannel.eG, "g", 1)]:
+                weakerSubLayer = self.tmpLayer(name=f"LegacyWeaker{scalarName}{outputName}")
+                strongerSubLayer = self.tmpLayer(name=f"LegacyStronger{scalarName}{outputName}")
+                rootLayer = Sdf.Layer.CreateAnonymous(tag=f"LegacyRoot{scalarName}{outputName}")
+                rootLayer.subLayerPaths.append(strongerSubLayer.identifier)
+                rootLayer.subLayerPaths.append(weakerSubLayer.identifier)
+                stage = Usd.Stage.Open(rootLayer)
+
+                # define the top level structure in the root layer
+                stage.SetEditTarget(Usd.EditTarget(rootLayer))
+                usdex.core.configureStage(stage, self.defaultPrimName, self.defaultUpAxis, self.defaultLinearUnits, self.defaultAuthoringMetadata)
+                materials = UsdGeom.Scope.Define(stage, stage.GetDefaultPrim().GetPath().AppendChild(UsdUtils.GetMaterialsScopeName())).GetPrim()
+
+                # author the material and the legacy network in the weaker layer
+                stage.SetEditTarget(Usd.EditTarget(weakerSubLayer))
+                material = usdex.core.definePbrMaterial(materials, "Legacy", Gf.Vec3f(0.8, 0.8, 0.8), **{scalarName: value})
+                self._authorLegacyFloatPbrTexture(material, texture, addPreview, legacyName, surfaceInput, readerName, value)
+
+                # re-author from the stronger layer
+                stage.SetEditTarget(Usd.EditTarget(strongerSubLayer))
+                self.assertTrue(addPbr(material, texture, channel=channel))
+                self._assertChannelFloatPbrTexture(
+                    material,
+                    texture,
+                    texShaderName=texName,
+                    extractShaderName=extractName,
+                    surfaceInputName=surfaceInput,
+                    previewInputName=previewInput,
+                    previewReaderName=readerName,
+                    outputName=outputName,
+                    index=index,
+                    value=value,
+                    weakerLayerFileValue=True,
+                )
+                # the weaker layer's float reader is still there and still a float reader
+                legacy = UsdShade.Shader(material.GetPrim().GetChild(legacyName))
+                self.assertEqual(legacy.GetShaderId(), "ND_tiledimage_float")
+                self.assertIsValidUsd(stage)
 
     def testAddNormalTexture(self):
         stage = Usd.Stage.CreateInMemory()
@@ -3041,24 +3552,24 @@ class DefinePbrMaterialTest(PreviewMaterialHelpersMixin, usdex.test.DefineFuncti
             TextureInfo(
                 Sdf.AssetPath(self.tmpFile(name="Metallic", ext="png")),
                 usdex.core.addMetallicTextureToPbrMaterial,
-                "MtlxMetallicTexture",
-                "ND_tiledimage_float",
+                "MtlxMetallicChannelTexture",
+                "ND_tiledimage_vector4",
                 Gf.ColorSpaceNames.Data,
                 "MetallicTexture",
             ),
             TextureInfo(
                 Sdf.AssetPath(self.tmpFile(name="Opacity", ext="png")),
                 usdex.core.addOpacityTextureToPbrMaterial,
-                "MtlxOpacityTexture",
-                "ND_tiledimage_float",
+                "MtlxOpacityChannelTexture",
+                "ND_tiledimage_vector4",
                 Gf.ColorSpaceNames.Data,
                 "OpacityTexture",
             ),
             TextureInfo(
                 Sdf.AssetPath(self.tmpFile(name="Roughness", ext="png")),
                 usdex.core.addRoughnessTextureToPbrMaterial,
-                "MtlxRoughnessTexture",
-                "ND_tiledimage_float",
+                "MtlxRoughnessChannelTexture",
+                "ND_tiledimage_vector4",
                 Gf.ColorSpaceNames.Data,
                 "RoughnessTexture",
             ),
