@@ -167,7 +167,7 @@ TF_DEFINE_PRIVATE_TOKENS(
 void snapColorToBounds(GfVec3f& color, std::optional<float> minimum, std::optional<float> maximum = std::nullopt)
 {
     const float epsilon = 1e-6f;
-    for (int i = 0; i < 3; ++i)
+    for (size_t i = 0; i < 3; ++i)
     {
         float& component = color[i];
         if (minimum && component < *minimum && component > *minimum - epsilon)
@@ -913,7 +913,7 @@ std::optional<TextureChannelDesc> describeTextureChannel(usdex::core::TextureCha
 VtValue channelFallbackValue(const TextureChannelDesc& channel, float value)
 {
     GfVec4f fallback(0.0f, 0.0f, 0.0f, 1.0f);
-    fallback[channel.index] = value;
+    fallback[static_cast<size_t>(channel.index)] = value;
     return VtValue(fallback);
 }
 
@@ -963,7 +963,7 @@ std::optional<float> readPreviewChannelScalar(UsdShadeInput& surfaceInput, const
     {
         return std::nullopt;
     }
-    return fallback[*index];
+    return fallback[static_cast<size_t>(*index)];
 }
 
 //! Read back the scalar that an earlier PBR texture helper placed in a texture reader's default
@@ -1030,7 +1030,7 @@ std::optional<float> readPbrChannelScalar(UsdShadeInput& surfaceInput, const TfT
     {
         return std::nullopt;
     }
-    return defaultValue[index];
+    return defaultValue[static_cast<size_t>(index)];
 }
 
 //! Add a scalar texture to a Preview Surface material, sampling one image channel

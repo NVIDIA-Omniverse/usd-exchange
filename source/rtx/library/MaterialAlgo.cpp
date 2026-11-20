@@ -111,7 +111,7 @@ TF_DEFINE_PRIVATE_TOKENS(
 void snapColorToBounds(GfVec3f& color, std::optional<float> minimum, std::optional<float> maximum = std::nullopt)
 {
     const float epsilon = 1e-6f;
-    for (int i = 0; i < 3; ++i)
+    for (size_t i = 0; i < 3; ++i)
     {
         float& component = color[i];
         if (minimum && component < *minimum && component > *minimum - epsilon)
