@@ -168,8 +168,11 @@ macro(usdex_find_python version)
                 set(Python3_FIND_STRATEGY LOCATION)
             endif()
             # a virtual environment has no development files of its own; FindPython3 locates them from the
-            # interpreter only when the Interpreter component is requested too
-            list(APPEND _usdex_python_components Interpreter)
+            # interpreter only when the Interpreter component is requested too. Other roots may not have an interpreter
+            # that runs on this host (e.g. a cross-compiling sysroot), so only request it for a virtual environment.
+            if(EXISTS "${USDEX_PYTHON_ROOT}/pyvenv.cfg")
+                list(APPEND _usdex_python_components Interpreter)
+            endif()
         elseif(NOT DEFINED Python3_EXECUTABLE AND DEFINED Python_EXECUTABLE
             AND ("${version}" STREQUAL "" OR "${version}" STREQUAL "0"
                 OR "${Python_VERSION_MAJOR}.${Python_VERSION_MINOR}" STREQUAL "${version}"))
