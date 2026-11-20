@@ -104,7 +104,8 @@ set(_release "$<CONFIG:Release>")
 set(_debug "$<CONFIG:Debug>")
 set(_x86_64 "$<STREQUAL:${CMAKE_SYSTEM_PROCESSOR},x86_64>")
 target_compile_options(usdex_sdk_build_options INTERFACE
-    "$<${_gnu}:-fdiagnostics-color;-Wall;-Wextra;-Wvla;-Wshadow;-Wundef;-Wconversion;-Werror;-fstack-protector-strong>"
+    # Clang's -Wconversion includes -Wsign-conversion but GCC's does not for C++, so name it for GCC builds too
+    "$<${_gnu}:-fdiagnostics-color;-Wall;-Wextra;-Wvla;-Wshadow;-Wundef;-Wconversion;-Wsign-conversion;-Werror;-fstack-protector-strong>"
     "$<${_gnu}:-fvisibility=hidden>"
     # Apple's arm64 libc++ compares a hidden type's RTTI by address against a default-visibility copy, so the hidden copy
     # of an OpenUSD type made here (e.g. the SdfSpecifier inside a VtValue) never matches the one in OpenUSD, which builds
