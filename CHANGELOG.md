@@ -5,6 +5,7 @@
 ### Features
 
 - Added USD 26.11 support
+- Added Python 3.14 support for USD 26.08 & 26.11
 - Added `TextureChannel` overloads of the roughness, metallic, and opacity texture helpers
   - The new `Preview` overloads connect `UsdUVTexture` outputs `r`, `g`, `b`, or `a`
   - The new OpenPBR overloads read `ND_tiledimage_vector4` and select the channel with `ND_extract_vector4`, so the sample stays raw
@@ -106,7 +107,7 @@
 
 ### Runtime Deps
 
-- Python 3.13.18, 3.12.16 (default), 3.11.18, 3.10.22
+- Python 3.14.8, 3.13.18, 3.12.16 (default), 3.11.18, 3.10.22
 - usd-validation-nvidia 1.23.0 (test only)
 
 ### Dev Tools

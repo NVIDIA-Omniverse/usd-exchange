@@ -27,6 +27,7 @@ python_ver = "3.12"
 "token:python_ver==3.11".python_pkg = "3.11.18+nv1"
 "token:python_ver==3.12".python_pkg = "3.12.16+nv1"
 "token:python_ver==3.13".python_pkg = "3.13.18+nv1"
+"token:python_ver==3.14".python_pkg = "3.14.8+nv1"
 "token:python_ver==0".python_pkg = "3.12.16+nv1"
 
 # extra PyPI index for uv installs; empty = PyPI only.
