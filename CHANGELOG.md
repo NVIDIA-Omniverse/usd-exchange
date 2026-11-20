@@ -12,6 +12,12 @@
 
 ### Features
 
+- Added building the C++ libraries for WebAssembly with Emscripten, against an OpenUSD built for WebAssembly
+  - WebAssembly is not an officially supported platform, and no WebAssembly packages are published
+  - `usdex::core` & `usdex::rtx` build as static libraries, and Python bindings are not built
+  - OpenUSD is found through its own CMake package under `USDEX_USD_ROOT`, whose targets embed the plugin resources in the module
+  - `usdex_target_link_usd()` links the OpenUSD archives whole into executables, so their schema, file format & plugin registrations are kept
+  - `usdex_build_options` adds `-fexceptions` and links with `-pthread`, matching OpenUSD's WebAssembly build
 - Added the `USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP` CMake option for Python interpreters that carry Python statically, defaulting to OpenUSD's own `PXR_PY_UNDEFINED_DYNAMIC_LOOKUP`
 - Added imported CMake targets for the OpenUSD runtime the package locates: `usdex::usd::<library>`, `usdex::tbb` & `usdex::materialx::<library>`, with their library files, Windows import libraries & SONAMEs
   - `usdex_target_link_usd()` links through them, so the link closure is discoverable from the consuming target, including the MaterialX libraries each OpenUSD library links
