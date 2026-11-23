@@ -56,7 +56,7 @@ def main(arguments: argparse.Namespace):
         suites.append("main")
         # test the python wheel only for the default USD flavor
         if arguments.build_config == "release" and usd_flavor == default_usd_flavor and usd_ver == default_usd_ver:
-            suites.append("whl")
+            suites.extend(["whl", "schema_dev_whl"])
     test.extend(suites)
 
     omni.repo.ci.launch(test)

@@ -28,6 +28,7 @@ OpenUSD Exchange SDK
    Testing and Debugging <docs/testing-debugging.md>
    Runtime Requirements <docs/runtime-requirements.md>
    Deployment Options <docs/deployments.md>
+   Developing Schemas <docs/schema-development.md>
 
 .. toctree::
    :caption: Developer Reference

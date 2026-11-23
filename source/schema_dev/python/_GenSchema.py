@@ -1,0 +1,255 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+__all__ = [
+    "genSchema",
+]
+
+import argparse
+import contextlib
+import json
+import os
+import re
+import runpy
+import sys
+import types
+from typing import Optional, Sequence, Union
+from unittest import mock
+
+_PROGRAM = "usdexGenSchema"
+
+_JINJA2_REQUIRED = (
+    f"{_PROGRAM} requires Jinja2 to generate schemas. When using the usd-exchange wheel, install it with "
+    "`pip install usd-exchange[schema-dev]`, or provide your own Jinja2 runtime."
+)
+
+# usdGenSchema warns that the files a codeful schema needs to build are missing, even for codeless schemas
+_CODEFUL_FILE_WARNING = re.compile(r"WARNING: File \S+ is missing\. Run usdInitSchema to set up build necessities")
+
+# The plugInfo.json placeholders that a codeful schema's build replaces. A codeless schema has no library, and its resources sit beside its plugInfo.json
+_LIBRARY_PATH_PLACEHOLDER = "@PLUG_INFO_LIBRARY_PATH@"
+_CODELESS_PATHS = {"ResourcePath": "@PLUG_INFO_RESOURCE_PATH@", "Root": "@PLUG_INFO_ROOT@"}
+
+
+def _version() -> str:
+    from pxr import Usd
+
+    usdVersion = ".".join(str(part) for part in Usd.GetVersion())
+    return f"{_PROGRAM} runs usdGenSchema from OpenUSD {usdVersion}."
+
+
+def _hasJinja2() -> bool:
+    with contextlib.suppress(ImportError):
+        import jinja2  # noqa: F401
+
+        return True
+    return False
+
+
+def _jinja2Placeholders() -> dict:
+    # usdGenSchema imports Jinja2 before it parses its arguments, but only uses it afterwards, so --help can run without it
+    exceptions = types.ModuleType("jinja2.exceptions")
+    exceptions.TemplateNotFound = type("TemplateNotFound", (Exception,), {})
+    exceptions.TemplateSyntaxError = type("TemplateSyntaxError", (Exception,), {})
+    jinja2 = types.ModuleType("jinja2")
+    jinja2.Environment = jinja2.FileSystemLoader = None
+    jinja2.exceptions = exceptions
+    return {"jinja2": jinja2, "jinja2.exceptions": exceptions}
+
+
+def _readPlugInfo(path: str) -> dict:
+    # usdGenSchema writes comments into plugInfo.json, which it strips before parsing
+    with open(path) as f:
+        return json.loads("".join(line for line in f if not line.strip().startswith("#")))
+
+
+def _writePlugInfo(path: str, info: dict):
+    with open(path, "w") as f:
+        json.dump(info, f, indent=4)
+
+
+class _Codeless:
+    """The conveniences usdexGenSchema adds for codeless schemas"""
+
+    def __init__(self):
+        self.active = False
+        self.unfilledPlugInfo = None
+
+    def prepare(self, options: argparse.Namespace):
+        """Fill the plugInfo.json placeholders before usdGenSchema updates it, so that usdGenSchema writes the result"""
+        from pxr import Sdf
+
+        schemaPath = os.path.abspath(options.schemaPath)
+        layer = Sdf.Layer.FindOrOpen(schemaPath) if os.path.isfile(schemaPath) else None
+        globalPrim = layer.GetPrimAtPath("/GLOBAL") if layer else None
+        customData = dict(globalPrim.customData) if globalPrim else {}
+        libraryName = customData.get("libraryName")
+        if not customData.get("skipCodeGeneration", False) or not libraryName:
+            return
+        self.active = True
+
+        codeGenPath = os.path.abspath(options.codeGenPath)
+        plugInfoPath = os.path.join(codeGenPath, "plugInfo.json")
+        if not os.path.isfile(plugInfoPath):
+            # usdGenSchema starts a missing plugInfo.json from its template, so start it from a filled one instead
+            if not options.validate:
+                os.makedirs(codeGenPath, exist_ok=True)
+                plugin = {"Info": {"Types": {}}, "Name": libraryName, "Type": "resource"}
+                plugin.update({key: "." for key in _CODELESS_PATHS})
+                _writePlugInfo(plugInfoPath, {"Plugins": [plugin]})
+            return
+
+        info = _readPlugInfo(plugInfoPath)
+        filled = False
+        for plugin in info.get("Plugins", []):
+            if plugin.get("Name") != libraryName:
+                continue
+            if plugin.get("LibraryPath") == _LIBRARY_PATH_PLACEHOLDER:
+                del plugin["LibraryPath"]
+                filled = True
+            for key, placeholder in _CODELESS_PATHS.items():
+                if plugin.get(key) == placeholder:
+                    plugin[key] = "."
+                    filled = True
+        if not filled:
+            return
+        if options.validate:
+            self.unfilledPlugInfo = plugInfoPath
+        else:
+            _writePlugInfo(plugInfoPath, info)
+
+
+class _WarningFilter:
+    """Drops usdGenSchema's warnings about codeful build files from a stream, while the schema is codeless"""
+
+    def __init__(self, stream, codeless: _Codeless):
+        self._stream = stream
+        self._codeless = codeless
+        self._line = ""
+
+    def write(self, text: str) -> int:
+        self._line += text
+        *lines, self._line = self._line.split("\n")
+        for line in lines:
+            if not (self._codeless.active and _CODEFUL_FILE_WARNING.fullmatch(line)):
+                self._stream.write(f"{line}\n")
+        return len(text)
+
+    def flush(self):
+        if self._line:
+            self._stream.write(self._line)
+            self._line = ""
+        self._stream.flush()
+
+    def __getattr__(self, name):
+        return getattr(self._stream, name)
+
+
+def _runUsdGenSchema(args: Sequence[str], codeless: _Codeless, hasJinja2: bool) -> int:
+    parseArgs = argparse.ArgumentParser.parse_args
+
+    def parseArgsThenPrepare(parser, *parserArgs, **kwargs):
+        options = parseArgs(parser, *parserArgs, **kwargs)
+        codeless.prepare(options)
+        return options
+
+    stdout = _WarningFilter(sys.stdout, codeless)
+    try:
+        with contextlib.ExitStack() as stack:
+            if not hasJinja2:
+                stack.enter_context(mock.patch.dict(sys.modules, _jinja2Placeholders()))
+            # usdGenSchema parses sys.argv & writes its name from sys.argv[0] into plugInfo.json, so it keeps its own name for either tool to validate the files
+            stack.enter_context(mock.patch.object(sys, "argv", ["usdGenSchema", *args]))
+            # usdGenSchema's driver parses its arguments right before it generates, which is when the codeless conveniences must apply
+            stack.enter_context(mock.patch.object(argparse.ArgumentParser, "parse_args", parseArgsThenPrepare))
+            stack.enter_context(contextlib.redirect_stdout(stdout))
+            runpy.run_module("pxr.Usd.usdGenSchema", run_name="__main__")
+    except SystemExit as exit:
+        if exit.code is None:
+            return 0
+        if isinstance(exit.code, int):
+            return exit.code
+        print(exit.code, file=sys.stderr)
+        return 1
+    finally:
+        stdout.flush()
+    return 0
+
+
+def _genSchema(args: Sequence[str]) -> int:
+    hasJinja2 = _hasJinja2()
+
+    if "-h" in args or "--help" in args:
+        print(_version())
+        if not hasJinja2:
+            print(_JINJA2_REQUIRED)
+        print()
+        sys.stdout.flush()
+    elif not hasJinja2:
+        print(_JINJA2_REQUIRED, file=sys.stderr)
+        return 1
+
+    codeless = _Codeless()
+    code = _runUsdGenSchema(args, codeless, hasJinja2)
+    if code == 0 and codeless.unfilledPlugInfo:
+        print(f"Error: validation failed, {codeless.unfilledPlugInfo} contains placeholders. Please rerun {_PROGRAM}.", file=sys.stderr)
+        return 1
+    return code
+
+
+def main() -> int:
+    """The ``usdexGenSchema`` command line tool, which passes its arguments to ``usdGenSchema`` unchanged"""
+    return _genSchema(sys.argv[1:])
+
+
+def genSchema(
+    schemaPath: Union[str, os.PathLike] = "./schema.usda",
+    codeGenPath: Union[str, os.PathLike] = ".",
+    validate: bool = False,
+    quiet: bool = False,
+    namespace: Optional[Sequence[str]] = None,
+    templatePath: Optional[Union[str, os.PathLike]] = None,
+    headerTerminatorString: Optional[str] = None,
+) -> int:
+    """Generate an OpenUSD schema, as the ``usdexGenSchema`` command line tool does
+
+    Each argument corresponds to one of the command line tool's arguments. See ``usdexGenSchema --help`` for its usage.
+
+    Args:
+
+        schemaPath: The ``schema.usda`` file that defines the schema classes. Defaults to ``./schema.usda``.
+        codeGenPath: The directory to generate the schema's files into. Defaults to the current directory.
+        validate: Verify that the generated files are current, without changing them (``--validate``).
+        quiet: Do not output text while generating (``--quiet``).
+        namespace: The C++ namespaces to wrap the generated code of a codeful schema in, from the outermost to the innermost (``--namespace``).
+            Defaults to the OpenUSD namespace.
+        templatePath: The directory containing the code generation templates (``--templates``). Defaults to the templates bundled with
+            OpenUSD.
+        headerTerminatorString: The string that ends the generated C++ headers of a codeful schema, after their custom code section
+            (``--headerTerminatorString``). Defaults to ``#endif``.
+
+    Returns:
+
+        The exit code, ``0`` on success. When Jinja2 is missing, it reports how to install it and returns ``1``.
+
+    Example:
+
+        .. code-block:: python
+
+            import usdex.schema_dev
+
+            usdex.schema_dev.genSchema("schema.usda", "build/mySchema")
+    """
+    args = [str(schemaPath), str(codeGenPath)]
+    if validate:
+        args.append("--validate")
+    if quiet:
+        args.append("--quiet")
+    if templatePath is not None:
+        args += ["--templates", str(templatePath)]
+    if headerTerminatorString is not None:
+        args += ["--headerTerminatorString", headerTerminatorString]
+    # last, as it consumes every value that follows it
+    if namespace:
+        args += ["--namespace", *namespace]
+    return _genSchema(args)

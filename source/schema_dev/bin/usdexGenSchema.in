@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Runs usdexGenSchema from this OpenUSD Exchange SDK runtime using the @USDEX_LAUNCHER_PYTHON@ found on PATH.
+# Generating schemas requires Jinja2 in that python environment.
+
+bin="$(cd "$(dirname "$0")" && pwd)"
+export PYTHONPATH="@USDEX_LAUNCHER_PYTHONDIR@${PYTHONPATH:+:${PYTHONPATH}}"
+export LD_LIBRARY_PATH="@USDEX_LAUNCHER_LIBDIR@${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+exec @USDEX_LAUNCHER_PYTHON@ -c "import sys; from usdex.schema_dev._GenSchema import main; sys.exit(main())" "$@"

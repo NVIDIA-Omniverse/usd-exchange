@@ -5,10 +5,11 @@
 
 Most users of OpenUSD Exchange SDK will have their own build systems & CI/CD processes, and our custom dev tools may be of limited use outside of the `usd-exchange` and `usd-exchange-samples` repositories.
 
-However, there are three tools that we highly recommend using:
+However, there are four tools that we highly recommend using:
 
 - NVIDIA's [USD Validation](#asset-validator) tool is a python module & command line interface for validating OpenUSD Stage/Layer data.
 - The `usd-exchange` [python wheels](getting-started.md#installation) include an [optional test module](#python-wheel-optional-test-dependencies), which we recommend for integrating into CI/CD processes to ensure valid output of data converters.
+- The [usdexGenSchema](#usdexgenschema) command line tool & python function generate OpenUSD schemas, for [developing your own schemas](./schema-development.md).
 - For C++ or mixed language developers, the [repo install_usdex](#install_usdex) tool can be used to acquire all of the OpenUSD Exchange build & runtime requirements, including the public headers for all relevant compiled libraries.
 
 
@@ -50,6 +51,43 @@ If you are using Python's [unittest framework](https://docs.python.org/3/library
 
 NVIDIA's USD Validation can also run C++ validation rules from OpenUSD's [UsdValidatorSuite](https://openusd.org/release/api/class_usd_validator_suite.html#details). If you require pure C++ validation, use the OpenUSD framework directly.
 
+## usdexGenSchema
+
+`usdexGenSchema` generates the files that define an OpenUSD schema from its `schema.usda`, by running the `usdGenSchema` tool from the OpenUSD release that the SDK is built against. See [Developing Schemas](./schema-development.md) for a complete guide to authoring, generating, validating & distributing schemas.
+
+It accepts the same arguments as `usdGenSchema`, and generates the same files for codeful schemas. For codeless schemas it also:
+- Fills the library & resource placeholders in a new `plugInfo.json`, so that the schema can be registered directly from the directory it was generated in.
+- Omits `usdGenSchema`'s warnings about the files that only codeful schemas need.
+
+The files it generates can also be regenerated or validated with `usdGenSchema`.
+
+To generate a schema, or to validate that the generated files are current (e.g. in CI/CD processes), run it from the command line:
+
+```bash
+# generate the schema files
+usdexGenSchema schema.usda build/mySchema
+
+# fail if the generated files are out of date
+usdexGenSchema --validate schema.usda build/mySchema
+```
+
+Run `usdexGenSchema --help` for all available arguments, along with the OpenUSD release it uses.
+
+The same is available from python, via the [`usdex.schema_dev` python module](./python-usdex-schema_dev.rst), whose `genSchema()` function accepts each argument by keyword:
+
+```python
+import usdex.schema_dev
+
+# generate the schema files
+usdex.schema_dev.genSchema("schema.usda", "build/mySchema")
+
+# fail if the generated files are out of date
+if usdex.schema_dev.genSchema("schema.usda", "build/mySchema", validate=True) != 0:
+    raise RuntimeError("build/mySchema is out of date")
+```
+
+`usdexGenSchema` is only needed while developing your schemas, as applications that use them only need the generated files. Generating schemas requires [Jinja2](https://jinja.palletsprojects.com), which is not a runtime dependency of the SDK. See [Python Wheel Optional Schema Development Dependencies](#python-wheel-optional-schema-development-dependencies) for the simplest installation instructions, or [Schema Development Tools](#schema-development-tools) to install it with `install_usdex`.
+
 ## Python Wheel Optional Test Dependencies
 
 If you would like to use the [`usdex.test` python module](./python-usdex-test.rst) that comes with the `usd-exchange` wheels, you will need to opt-in to the optional `test` dependencies as well. This pulls an additional wheel for [USD Validation](#asset-validator).
@@ -85,6 +123,51 @@ usdex-env\Scripts\activate
 
 # Install the OpenUSD Exchange modules with test dependency
 pip install usd-exchange[test]
+````
+`````
+``````
+
+## Python Wheel Optional Schema Development Dependencies
+
+If you would like to use [usdexGenSchema](#usdexgenschema) to [develop your own schemas](./schema-development.md), you will need to opt-in to the optional `schema-dev` dependencies. This pulls an additional wheel for [Jinja2](https://jinja.palletsprojects.com), and installs the `usdexGenSchema` command beside your python interpreter. See the [`usdex.schema_dev` python module](./python-usdex-schema_dev.rst) for details.
+
+The generated schema files do not require these dependencies, so we recommend installing them only in your development environments.
+
+``````{card}
+`````{tab-set}
+````{tab-item} Linux
+:sync: linux
+
+```bash
+# Create a development virtual environment
+python -m venv usdex-dev-env
+
+# Activate the virtual environment
+source usdex-dev-env/bin/activate
+
+# Install the OpenUSD Exchange modules with schema development dependencies
+pip install usd-exchange[schema-dev]
+
+# Generate a codeless schema
+usdexGenSchema schema.usda build/mySchema
+```
+````
+````{tab-item} Windows
+:sync: windows
+
+```powershell
+# Create a development virtual environment
+python -m venv usdex-dev-env
+
+# Activate the virtual environment
+usdex-dev-env\Scripts\activate
+
+# Install the OpenUSD Exchange modules with schema development dependencies
+pip install usd-exchange[schema-dev]
+
+# Generate a codeless schema
+usdexGenSchema schema.usda build/mySchema
+```
 ````
 `````
 ``````
@@ -212,6 +295,35 @@ If you would like to use our [`usdex.test` python module](./python-usdex-test.rs
 
 ```bat
 .\repo.bat install_usdex --version ${repo_docs_version} --install-test
+```
+````
+`````
+``````
+
+### Schema Development Tools
+
+If you would like to use [usdexGenSchema](#usdexgenschema) to [develop your own schemas](./schema-development.md), you can use `--install-schema-dev` to install it along with the [`usdex.schema_dev` python module](./python-usdex-schema_dev.rst). The launcher is installed to `bin/usdexGenSchema` on Linux and `bin/usdexGenSchema.cmd` on Windows.
+
+Generating schemas with `usdexGenSchema` requires [Jinja2](https://jinja.palletsprojects.com) in the python environment that runs the launcher, which must be the python version you installed the SDK for. The runtime does not include Jinja2, but `--install-schema-dev` stages it in the staging directory's `target-deps/jinja2`, which you can add to `PYTHONPATH`. Alternatively, install Jinja2 into that python environment yourself (e.g. `pip install jinja2`).
+
+``````{card}
+`````{tab-set}
+````{tab-item} Linux
+:sync: linux
+
+```bash
+./repo.sh install_usdex --version ${repo_docs_version} --install-schema-dev
+export PYTHONPATH=_install/target-deps/jinja2
+_install/linux-x86_64/release/bin/usdexGenSchema schema.usda build/mySchema
+```
+````
+````{tab-item} Windows
+:sync: windows
+
+```bat
+.\repo.bat install_usdex --version ${repo_docs_version} --install-schema-dev
+set PYTHONPATH=_install\target-deps\jinja2
+_install\windows-x86_64\release\bin\usdexGenSchema.cmd schema.usda build\mySchema
 ```
 ````
 `````

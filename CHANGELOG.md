@@ -50,6 +50,18 @@
 
 ### Features
 
+- Added `usdexGenSchema`, a command line tool for generating schemas, which runs OpenUSD's `usdGenSchema` as bundled with the SDK
+  - It accepts the same arguments as `usdGenSchema`, and generates the same files for codeful schemas
+  - For codeless schemas, it fills the `plugInfo.json` placeholders so the plugin works from the directory it is generated in, and omits the
+    warnings about files only codeful schemas need. `usdGenSchema` can still regenerate & validate the files
+  - `--help` also reports which OpenUSD release it runs, and works without Jinja2
+  - Generating a schema requires Jinja2. Without it, `usdexGenSchema` reports how to install it
+- Added the `usdex.schema_dev` python module, whose `genSchema()` function generates schemas from python, with the same options as `usdexGenSchema`
+- Added the `schema-dev` extra to the wheel, which installs Jinja2 & the `usdexGenSchema` command (`pip install usd-exchange[schema-dev]`)
+- Added `install_usdex --install-schema-dev`, which installs `usdex.schema_dev` & a `bin/usdexGenSchema` launcher into native runtimes
+  - The runtime does not include Jinja2, which must be in the python environment that runs the launcher. It stages Jinja2 in the staging dir's `target-deps/jinja2`, which `--jinja2-version` selects
+- Added the `schema_dev_whl` test suite, which runs the `usdexGenSchema` tests against the wheel with its `schema-dev` extra. The `whl` suite does not install Jinja2
+
 - Added building the C++ libraries for WebAssembly with Emscripten, against an OpenUSD built for WebAssembly
   - WebAssembly is not an officially supported platform, and no WebAssembly packages are published
   - `usdex::core` & `usdex::rtx` build as static libraries, and Python bindings are not built
@@ -83,6 +95,13 @@
   - It still accepts `usd-validation-nvidia` 1.22.0 and newer within the same major version, so updating the validator is optional
   - The `whl` test suite now runs against that minimum, while the `main` test suite runs against the pinned version
 
+## Documentation
+
+- Added a Developing Schemas guide, which explains codeless schemas, with a tutorial for generating, registering & using one
+- Added Schemas to the Deployment Guide, covering how to ship codeless & codeful schemas
+- Added the licenses of `usdex.schema_dev` & `usdexGenSchema`, including Jinja2 & MarkupSafe, to the License Notices
+- Fixed the `usd-validation-nvidia` license in the License Notices, which now comes from its package rather than the usd-exchange license
+
 ## Dependencies
 
 ### Runtime Deps
@@ -93,6 +112,7 @@
 ### Dev Tools
 
 - CMake 3.21 or newer is required to build from source (previously 3.20)
+- Jinja2 3.1.6 or newer is required to generate schemas with `usdexGenSchema`
 
 # 3.0.1
 

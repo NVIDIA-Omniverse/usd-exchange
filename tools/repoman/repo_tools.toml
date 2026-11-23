@@ -34,6 +34,11 @@ python_ver = ""
 # This is the version the `main` test suite runs against. The wheel accepts older releases, see `repo_py_package.usd_validation_min_version`.
 usd_validation_version = "1.23.0"
 
+# Sets the pinned version of the jinja2 PyPI package, which usdexGenSchema requires, staged by `--install-schema-dev`.
+#
+# This is the version the `main` test suite runs against. The wheel accepts other releases, see `repo_py_package.jinja2_min_version`.
+jinja2_version = "3.1.6"
+
 [repo_stubgen]
 enabled = false
 command = "stubgen"
@@ -114,6 +119,11 @@ patchelf_version = "0.17.2.4"
 #
 # Raise this only when usdex.test requires a newer release, not whenever `repo_install_usdex.usd_validation_version` is updated.
 usd_validation_min_version = "1.22.0"
+
+# Sets the oldest Jinja2 release accepted by the wheel's `schema-dev` extra, which usdexGenSchema requires. The `schema_dev_whl` test suite runs against it.
+#
+# The extra accepts newer releases within the same major version.
+jinja2_min_version = "3.1.6"
 
 [repo_cmake]
 enabled = false

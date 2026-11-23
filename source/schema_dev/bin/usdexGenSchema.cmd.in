@@ -1,0 +1,12 @@
+@echo off
+rem SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+rem SPDX-License-Identifier: Apache-2.0
+rem
+rem Runs usdexGenSchema from this OpenUSD Exchange SDK runtime using the python found on PATH.
+rem It must be the python the pxr bindings were built for, & generating schemas requires Jinja2 in its environment.
+
+setlocal
+set "PYTHONPATH=@USDEX_LAUNCHER_PYTHONDIR@;%PYTHONPATH%"
+set "PATH=@USDEX_LAUNCHER_LIBDIR@;%PATH%"
+python -c "import sys; from usdex.schema_dev._GenSchema import main; sys.exit(main())" %*
+exit /b %ERRORLEVEL%

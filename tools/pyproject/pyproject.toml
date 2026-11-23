@@ -23,6 +23,9 @@ Changelog = "https://docs.omniverse.nvidia.com/usd/code-docs/usd-exchange-sdk/la
 
 [project.optional-dependencies]  # generated at build time
 
+[project.scripts]
+usdexGenSchema = "usdex.schema_dev._GenSchema:main"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

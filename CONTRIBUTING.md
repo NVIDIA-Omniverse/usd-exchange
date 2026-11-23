@@ -124,7 +124,7 @@ If none of the existing flavors meet the requirements of your application, you h
 
 ## Testing
 
-To run all the unittest suites, use `repo.bat test` or `repo.sh test`, depending on your local platform. We currently have 3 suites, `main`, `cpp`, and `whl`. Only the `main` suite runs by default, but a special `--suite all` argument will run them all. Any failure in any suite will fail the test process.
+To run all the unittest suites, use `repo.bat test` or `repo.sh test`, depending on your local platform. We currently have 4 suites, `main`, `cpp`, `whl`, and `schema_dev_whl`. Only the `main` suite runs by default, but a special `--suite all` argument will run them all. Any failure in any suite will fail the test process.
 
 > Note: `repo test` uses the same `$usd_flavor`, `$usd_ver`, and `$python_ver` tokens as `repo build`. If you are building for a non-default flavor it is critical to supply the same token values to `repo test`. For example, `repo --set-token usd_ver:25.05 --set-token python_ver:3.11 test -s main`
 
@@ -149,6 +149,14 @@ The `whl` suite is the same set of python unittests as in the `main` suite, but 
 The two python suites use different versions of `usd-validation-nvidia`. The `main` suite uses the pinned `usd_validation_version`, while the `whl` suite uses the oldest release the wheel's `test` extra accepts (`usd_validation_min_version`). Both settings are in `tools/repoman/repo_tools.toml`. Update the pinned version to test against new releases, but raise the minimum only when `usdex.test` requires a newer release.
 
 To run the `whl` suite you must first build the wheel using `repo py_package` and then run the tests with `repo test -s whl`.
+
+### Schema Dev Wheel Test Suite
+
+The `schema_dev_whl` suite is the same set of `usdex.schema_dev` unittests as in the `main` suite, but it is run from an isolated virtual environment with the .whl package installed with its `test` & `schema-dev` extras. `usdexGenSchema` requires Jinja2 to generate schemas, so the `whl` suite neither runs these tests nor installs Jinja2.
+
+As with `usd-validation-nvidia`, the `main` suite uses the pinned `jinja2_version`, while the `schema_dev_whl` suite uses the oldest release the wheel's `schema-dev` extra accepts (`jinja2_min_version`).
+
+To run the `schema_dev_whl` suite you must first build the wheel using `repo py_package` and then run the tests with `repo test -s schema_dev_whl`.
 
 ## Internal release instructions for Code Owners
 

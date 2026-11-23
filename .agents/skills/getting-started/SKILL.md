@@ -28,10 +28,10 @@ Two recurring failures must be prevented before any other work happens.
 
 | Path | Use when | Mechanism |
 | --- | --- | --- |
-| Python wheel | Pure-Python converter, scripting, prototyping, CI. No C++ to compile. | `pip install usd-exchange` (add `[test]` for `usdex.test` + `usd-validation-nvidia`). |
+| Python wheel | Pure-Python converter, scripting, prototyping, CI. No C++ to compile. | `pip install usd-exchange` (add `[test]` for `usdex.test` + `usd-validation-nvidia`, `[schema-dev]` for the `usdexGenSchema` codeless schema generator). |
 | Native (C++) install | C++ application, plugin, or mixed C++/Python with a controlled OpenUSD version. | `repo install_usdex` from a clone of `usd-exchange` *or* the [Exchange Samples](https://github.com/NVIDIA-Omniverse/usd-exchange-samples). |
 
-Pick the wheel unless the user explicitly needs C++, a non-default OpenUSD version, or a non-default Python version. The wheel locks the OpenUSD version per release; only `install_usdex` exposes `--usd-version`, `--usd-flavor`, `--python-version`, `--install-rtx`, `--install-test`, `--install-extra-plugins`. Supported flavors are OpenUSD 26.11, 26.08 (default), 25.11, and 25.05, against Python 3.13, 3.12 (default), 3.11, or 3.10. OpenUSD 26.11 dropped Python 3.10.
+Pick the wheel unless the user explicitly needs C++, a non-default OpenUSD version, or a non-default Python version. The wheel locks the OpenUSD version per release; only `install_usdex` exposes `--usd-version`, `--usd-flavor`, `--python-version`, `--install-rtx`, `--install-test`, `--install-schema-dev`, `--install-extra-plugins`. Supported flavors are OpenUSD 26.11, 26.08 (default), 25.11, and 25.05, against Python 3.13, 3.12 (default), 3.11, or 3.10. OpenUSD 26.11 dropped Python 3.10.
 
 ## Project layout
 
@@ -70,6 +70,7 @@ Run from a clone of either `usd-exchange` *or* the [Exchange Samples](https://gi
 - Pin OpenUSD: add `--usd-version 25.11` (and `--python-version 3.11` if needed)
 - RTX MDL helpers (`usdex_rtx`): add `--install-rtx`
 - Test helpers + USD Validation (including OpenUSD's native validator plugins): add `--install-test`
+- Codeless schema generation (`usdex.schema_dev` + `bin/usdexGenSchema`): add `--install-schema-dev`, which stages Jinja2 in `_install/target-deps/jinja2` (outside the runtime) to add to `PYTHONPATH` when running it. See [`docs/schema-development.md`](../../../docs/schema-development.md)
 - Monolithic / no-Python OpenUSD: `--usd-flavor usd-minimal --python-version 0`
 
 The output goes to `_install/`. Deep copy it into the project's `usdex/` folder — `target-deps/` holds packman soft links on Linux and junctions on Windows, and a link-preserving copy produces a project that breaks the moment it moves machines:

@@ -22,6 +22,12 @@ usdex.test
     :autosummary:
     :no-index:
 
+usdex.schema_dev
+----------------
+.. automodule:: usdex.schema_dev
+    :autosummary:
+    :no-index:
+
 .. toctree::
    :maxdepth: 1
    :hidden:
@@ -29,3 +35,4 @@ usdex.test
    usdex.core <python-usdex-core.rst>
    usdex.rtx <python-usdex-rtx.rst>
    usdex.test <python-usdex-test.rst>
+   usdex.schema_dev <python-usdex-schema_dev.rst>

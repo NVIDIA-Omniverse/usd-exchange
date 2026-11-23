@@ -74,6 +74,7 @@ archive_post_unpack_cmds = [
         "-c", "$config",
         "--use-existing-build",
         "--install-test",
+        "--install-schema-dev",
         "--staging-dir", "_build",
         "--install-dir", "${test_root}",
     ],
@@ -87,6 +88,8 @@ library_paths = [
 ]
 python_paths = [
     "${test_root}/python",
+    # the Jinja2 that install_usdex --install-schema-dev stages, which usdexGenSchema requires & the runtime tree does not include
+    "$root/_build/target-deps/jinja2",
 ]
 
 # note: move this to `repo.python_executable` when all tools support it
@@ -107,6 +110,9 @@ name = "core"
 [[repo_test.suites.main.bucket]]
 name = "rtx"
 
+[[repo_test.suites.main.bucket]]
+name = "schema_dev"
+
 [repo_test.suites.cpp]
 kind = "catch2"
 tests_per_process = 0
@@ -120,7 +126,7 @@ path = "$root/tools/pyproject"
 include = [
     "pytest${shell_ext}"
 ]
-args = ["${test_root}"]
+args = ["${test_root}", "whl"]
 # Isolate the wheel under test; the wheel's own libs are self-locating via auditwheel rpaths.
 # Keep only the python runtime libs so the venv interpreter can start
 python_paths = []
@@ -132,6 +138,26 @@ env_vars = [
     [ "USDEX_UV_EXTRA_INDEX_URL", "${uv_extra_index_url}" ],
     # The `main` suite covers the tested validator, so install the oldest one the wheel accepts
     [ "USDEX_USD_VALIDATION_VERSION", "${conf:repo_py_package.usd_validation_min_version}" ],
+]
+
+# The usdexGenSchema tests in the wheel, with its schema-dev extra. The `main` suite runs them in the native runtime.
+[repo_test.suites.schema_dev_whl]
+kind = "glob_and_exec"
+path = "$root/tools/pyproject"
+include = [
+    "pytest${shell_ext}"
+]
+args = ["${test_root}", "schema_dev_whl"]
+python_paths = []
+library_paths = [
+    "$root/_build/target-deps/python/lib",  # for linux
+    "$root/_build/target-deps/python",  # for windows
+]
+env_vars = [
+    [ "USDEX_UV_EXTRA_INDEX_URL", "${uv_extra_index_url}" ],
+    [ "USDEX_USD_VALIDATION_VERSION", "${conf:repo_py_package.usd_validation_min_version}" ],
+    # Install the oldest Jinja2 that the wheel's schema-dev extra accepts
+    [ "USDEX_JINJA2_VERSION", "${conf:repo_py_package.jinja2_min_version}" ],
 ]
 
 [repo_format]
@@ -178,6 +204,17 @@ from pathlib import Path
 
 with (Path(__file__).parent / "tools/pyproject/pyproject.toml").open("rb") as project_file:
     source_substitutions["python_requires"] = tomllib.load(project_file)["project"]["requires-python"]
+
+# install_usdex stages the licenses of these PyPI packages with versioned paths
+for name, pattern, option in (
+    ("validator_license", "usd-validation-nvidia/usd_validation_nvidia-*.dist-info/licenses/LICENSE*", "--install-test"),
+    ("jinja2_license", "jinja2/jinja2-*.dist-info/licenses/LICENSE*", "--install-schema-dev"),
+    ("markupsafe_license", "jinja2/markupsafe-*.dist-info/licenses/LICENSE*", "--install-schema-dev"),
+):
+    licenses = sorted(Path(__file__).parent.glob(f"_build/target-deps/{pattern}"))
+    if not licenses:
+        raise RuntimeError(f"Unable to find _build/target-deps/{pattern}. Run `repo install_usdex {option}` to stage it.")
+    source_substitutions[name] = "/" + licenses[0].relative_to(Path(__file__).parent).as_posix()
 
 templates_path = ["tools/docs/templates"]
 
@@ -253,6 +290,7 @@ remove_pycache = true
 files = [
     ["_build/$platform/$config/include", "include"],
     ["_build/$platform/$config/bin/${lib_prefix}usdex_*", "bin"],  # windows
+    ["_build/$platform/$config/bin/usdexGenSchema*", "bin"],
     ["_build/$platform/$config/lib/${lib_prefix}usdex_*", "lib"],
     ["_build/$platform/$config/lib/cmake", "lib/cmake"],
     ["_build/$platform/$config/python/usdex", "python/usdex"],

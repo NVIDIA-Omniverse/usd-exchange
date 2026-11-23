@@ -110,6 +110,20 @@ These licenses pertain to the `usdex.test` python module, which is based on pyth
 - pyboost11 `(jump to license) <pyboost11 LICENSE_>`_
 ```
 
+### Schema Development Python Module
+
+These licenses pertain to the `usdex.schema_dev` python module and the `usdexGenSchema` command line tool, which run OpenUSD's `usdGenSchema`.
+
+```{eval-rst}
+- OpenUSD Exchange :ref:`(jump to license) <usdexlicense>`
+- OpenUSD `(jump to license) <openusd LICENSE_>`_
+- TBB `(jump to license) <onetbb LICENSE_>`_
+- Python `(jump to license) <python LICENSE_>`_
+- zlib :ref:`(jump to license) <zliblicense>`
+- Jinja2 :ref:`(jump to license) <jinja2license>`
+- MarkupSafe :ref:`(jump to license) <markupsafelicense>`
+```
+
 ## Individual Licenses
 
 ```{eval-rst}
@@ -136,7 +150,7 @@ usd-validation-nvidia License
 
 .. dropdown:: usd-validation-nvidia License
 
-   .. literalinclude:: /LICENSE.md
+   .. literalinclude:: ${validator_license}
       :language: text
 ```
 
@@ -158,4 +172,28 @@ usd-validation-nvidia License
 .. include-licenses:: /_build/target-deps/pybind11/PACKAGE-LICENSES/pybind11-LICENSE.txt
 
 .. include-licenses:: /tools/internal-licenses/pyboost11-LICENSE.txt
+```
+
+```{eval-rst}
+.. _jinja2license:
+
+Jinja2 License
+--------------
+
+.. dropdown:: Jinja2 License
+
+   .. literalinclude:: ${jinja2_license}
+      :language: text
+```
+
+```{eval-rst}
+.. _markupsafelicense:
+
+MarkupSafe License
+------------------
+
+.. dropdown:: MarkupSafe License
+
+   .. literalinclude:: ${markupsafe_license}
+      :language: text
 ```
