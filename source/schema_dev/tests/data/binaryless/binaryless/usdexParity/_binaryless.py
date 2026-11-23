@@ -1,0 +1,194 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+"""The logic shared by every class of a binaryless schema's Python module.
+
+The compiled Python bindings of a codeful schema call into its C++ library, which in turn relies on protected
+``UsdSchemaBase`` helpers that OpenUSD's Python bindings do not expose. This module reproduces that behavior with
+OpenUSD's public Python API, so that the generated classes behave as the compiled ones do.
+"""
+
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+
+from pxr import Plug, Sdf, Tf, Usd
+
+_scratchStage: Optional[Usd.Stage] = None
+_scratchAttributes: Dict[str, Usd.Attribute] = {}
+
+
+def findTfType(cppClassName: str) -> Tf.Type:
+    """The TfType of a schema class, which the schema's plugInfo.json declares, as a codeful schema's library defines it"""
+    # the plugin registry declares the TfTypes of the plugins that PXR_PLUGINPATH_NAME lists when it first looks one up
+    return Plug.Registry.FindTypeByName(cppClassName)
+
+
+def getInstanceName(schema: Usd.SchemaBase) -> str:
+    """The instance name of a multiple-apply schema object, as ``GetName()`` returns it for codeful schemas"""
+    # Usd.SchemaBase raises when an attribute is read from a schema object on an invalid prim, except for dunder names
+    return object.__getattribute__(schema, "_instanceName")
+
+
+def raiseInvalidStage() -> None:
+    """Raise the error a codeful schema raises when it is given an invalid stage"""
+    Tf.RaiseCodingError("Invalid stage")
+
+
+def castToType(value: Any, typeName: Sdf.ValueTypeName) -> Tuple[bool, Any]:
+    """Convert a Python value to the value type of ``typeName``, as the compiled bindings do before authoring it
+
+    The compiled bindings convert with ``UsdPythonToSdfType``, which OpenUSD does not expose to Python. ``Usd.Attribute.Set()``
+    converts values the same way, so this sets the value on a scratch attribute of the same type and reads it back.
+
+    Returns:
+        Whether the value converted, and the converted value.
+    """
+    global _scratchStage
+    key = str(typeName)
+    attr = _scratchAttributes.get(key)
+    if attr is None:
+        if _scratchStage is None:
+            _scratchStage = Usd.Stage.CreateInMemory()
+        prim = _scratchStage.DefinePrim("/Scratch")
+        attr = prim.CreateAttribute(f"value{len(_scratchAttributes)}", typeName, custom=True)
+        _scratchAttributes[key] = attr
+    try:
+        if not attr.Set(value):
+            return False, None
+    except Tf.ErrorException:
+        return False, None
+    return True, attr.Get()
+
+
+def _isEqual(left: Any, right: Any) -> bool:
+    result = left == right
+    if isinstance(result, bool):
+        return result
+    # some value types, e.g. numpy arrays, compare element-wise
+    try:
+        return bool(all(result))
+    except TypeError:
+        return bool(result)
+
+
+def createAttr(
+    schema: Usd.SchemaBase,
+    name: str,
+    typeName: Sdf.ValueTypeName,
+    custom: bool,
+    variability: Sdf.Variability,
+    defaultValue: Any,
+    writeSparsely: bool,
+) -> Usd.Attribute:
+    """Create a schema attribute & author its default value, as ``UsdSchemaBase::_CreateAttr()`` does for codeful schemas
+
+    When ``writeSparsely`` is true, a value equal to the schema's fallback is not authored.
+    """
+    prim = schema.GetPrim()
+    if writeSparsely and not custom:
+        # only create a property spec if it will hold a value other than the fallback
+        attr = prim.GetAttribute(name)
+        if defaultValue is None:
+            return attr
+        if attr and not attr.HasAuthoredValue():
+            fallback = attr.Get()
+            if fallback is not None:
+                converted, value = castToType(defaultValue, typeName)
+                if converted and type(fallback) is type(value) and _isEqual(fallback, value):
+                    return attr
+
+    attr = prim.CreateAttribute(name, typeName, custom, variability)
+    if attr and defaultValue is not None:
+        attr.Set(defaultValue)
+    return attr
+
+
+def isTypedCompatible(schema: Usd.SchemaBase, tfType: Tf.Type) -> bool:
+    """Whether a typed schema object holds a prim of its type, as ``UsdTyped`` determines for codeful schemas"""
+    prim = schema.GetPrim()
+    return bool(prim) and not tfType.isUnknown and prim.IsA(tfType)
+
+
+def isAPICompatible(schema: Usd.SchemaBase, tfType: Tf.Type, kind: Usd.SchemaKind, instanceName: str = "") -> bool:
+    """Whether an API schema object holds a prim it applies to, as ``UsdAPISchemaBase`` determines for codeful schemas"""
+    prim = schema.GetPrim()
+    if not prim:
+        return False
+    if kind == Usd.SchemaKind.MultipleApplyAPI:
+        return bool(instanceName) and not tfType.isUnknown and prim.HasAPI(tfType, instanceName)
+    if kind == Usd.SchemaKind.SingleApplyAPI:
+        return not tfType.isUnknown and prim.HasAPI(tfType)
+    return True
+
+
+def getSchemaClassPrimDefinition(schemaName: str, kind: Usd.SchemaKind) -> Union[Usd.PrimDefinition, None]:
+    """The prim definition of a schema, as ``UsdSchemaBase::GetSchemaClassPrimDefinition()`` returns for codeful schemas"""
+    registry = Usd.SchemaRegistry()
+    if kind in (Usd.SchemaKind.SingleApplyAPI, Usd.SchemaKind.MultipleApplyAPI):
+        return registry.FindAppliedAPIPrimDefinition(schemaName)
+    return registry.FindConcretePrimDefinition(schemaName)
+
+
+def schemaRepr(qualifiedName: str, schema: Usd.SchemaBase, instanceName: Union[str, None] = None) -> str:
+    """The repr of a schema object, as the compiled bindings format it"""
+    if instanceName is None:
+        return f"{qualifiedName}({schema.GetPrim()!r})"
+    return f"{qualifiedName}({schema.GetPrim()!r}, '{instanceName!r}')"
+
+
+def getSchemaAttributeNames(localNames: Sequence[str], inheritedNames: Sequence[str], includeInherited: bool) -> List[str]:
+    """The attribute names of a schema, as ``GetSchemaAttributeNames()`` returns them for codeful schemas"""
+    return [*inheritedNames, *localNames] if includeInherited else list(localNames)
+
+
+def makeInstanceNames(names: Sequence[str], instanceName: str) -> List[str]:
+    """Substitute the instance name into a multiple-apply schema's property name templates"""
+    if not instanceName:
+        return list(names)
+    return [Usd.SchemaRegistry.MakeMultipleApplyNameInstance(name, instanceName) for name in names]
+
+
+def getMultipleApplyInstanceNames(prim: Usd.Prim, schemaName: str) -> List[str]:
+    """The instance names of a multiple-apply schema applied to a prim, as codeful schemas find them for ``GetAll()``"""
+    instanceNames = []
+    for appliedSchema in prim.GetAppliedSchemas():
+        typeName, instanceName = Usd.SchemaRegistry.GetTypeNameAndInstance(appliedSchema)
+        if typeName == schemaName:
+            instanceNames.append(instanceName)
+    return instanceNames
+
+
+def isMultipleApplyPath(path: Union[Sdf.Path, str], namespacePrefix: str, propertyNames: Sequence[str]) -> Tuple[bool, str]:
+    """Whether a path is the property path of a multiple-apply schema instance, as codeful schemas determine for ``Is<Name>Path()``
+
+    Returns:
+        Whether it is, and the instance name if so.
+    """
+    path = Sdf.Path(path)
+    if not path.IsPropertyPath():
+        return False, ""
+    propertyName = path.name
+    tokens = Sdf.Path.TokenizeIdentifier(propertyName)
+    # The base name of the path can't be one of the schema properties
+    baseNames = [Usd.SchemaRegistry.GetMultipleApplyNameTemplateBaseName(name) for name in propertyNames]
+    if tokens[-1] in baseNames:
+        return False, ""
+    if len(tokens) >= 2 and tokens[0] == namespacePrefix:
+        return True, propertyName[len(namespacePrefix) + 1 :]
+    return False, ""
+
+
+def getArguments(args: Sequence[Any], kwargs: Dict[str, Any], names: Sequence[str]) -> Tuple[Any, ...]:
+    """Match the arguments of an overloaded method to one of its signatures, as the compiled bindings do"""
+    values = list(args)
+    for name in names[len(values) :]:
+        if name in kwargs:
+            values.append(kwargs.pop(name))
+    if kwargs or len(values) != len(names):
+        raise TypeError(f"Expected the arguments ({', '.join(names)})")
+    return tuple(values)
+
+
+def checkMultipleApplyArguments(prim: Any, name: Any) -> None:
+    """Raise the error the compiled bindings raise when a multiple-apply schema is constructed with only one of its arguments"""
+    if (prim is None) != (name is None):
+        raise TypeError("A multiple-apply schema is constructed with both a prim (or schema object) and an instance name, or with neither")

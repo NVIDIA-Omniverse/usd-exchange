@@ -29,7 +29,7 @@ Sparse layers compose better and diff smaller. When the supplied value equals th
 
 An empty / invalid sentinel value also blocks the attribute. To drop an opinion from the current edit target *without* shadowing weaker layers, call `Usd.Attribute.Clear()` directly instead.
 
-This is most valuable with codeless schemas, which generate no accessors or token constants — there is no `CreateFooAttr()` to call, so the alternative is a raw `prim.GetAttribute(name).Set(value)` that cannot see the fallback.
+This is most valuable with codeless schemas, which generate no accessors or token constants — there is no `CreateFooAttr()` to call, so the alternative is a raw `prim.GetAttribute(name).Set(value)` that cannot see the fallback. Binaryless schemas (`usdexGenerateBinarylessAPI = true`) generate accessors & tokens as codeful schemas do; pass their tokens to `setEffectiveAttributeValue` all the same.
 
 ## Anti-patterns
 

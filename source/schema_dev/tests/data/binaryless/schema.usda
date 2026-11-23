@@ -1,0 +1,159 @@
+#usda 1.0
+(
+    """The test schema of binaryless schema generation, which covers what a codeful schema can declare"""
+    subLayers = [
+        @usdGeom/schema.usda@
+    ]
+)
+
+over "GLOBAL" (
+    customData = {
+        string libraryName = "usdexParity"
+        bool skipCodeGeneration = true
+        bool usdexGenerateBinarylessAPI = true
+        dictionary libraryTokens = {
+            dictionary parityLibraryToken = {
+                string doc = "A library-wide token."
+            }
+        }
+    }
+)
+{
+}
+
+class "ParityBase" (
+    inherits = </Xform>
+    doc = """An abstract typed schema, which another schema of its library inherits from.
+
+    Its documentation spans "several" lines."""
+)
+{
+    double parity:base:mass = 1.5 (
+        doc = "A double with a fallback."
+    )
+    uniform token parity:base:mode = "auto" (
+        allowedTokens = ["auto", "manual", ""]
+        doc = "A uniform token with allowed tokens, including the empty token."
+    )
+}
+
+class ParityRig "ParityRig" (
+    inherits = </ParityBase>
+    doc = "A concrete typed schema, with a class name that differs from its schema name."
+    customData = {
+        string className = "Rig"
+        dictionary schemaTokens = {
+            dictionary rigToken = {
+                string doc = "A schema token."
+            }
+        }
+    }
+)
+{
+    int parity:rig:count = 3 (
+        doc = "An int."
+    )
+    bool parity:rig:enabled = 1 (
+        doc = "A bool."
+    )
+    string parity:rig:label = "rig" (
+        doc = "A string."
+    )
+    asset parity:rig:texture (
+        doc = "An asset path, without a fallback, as usdGenSchema would write the absolute path of one into generatedSchema.usda."
+    )
+    float3 parity:rig:offset = (1, 2, 3) (
+        doc = "A float3."
+    )
+    color3f parity:rig:tint = (0.5, 0.25, 0.125) (
+        doc = "A color."
+    )
+    point3f[] parity:rig:points = [(0, 0, 0), (1, 1, 1)] (
+        doc = "An array of points."
+    )
+    matrix4d parity:rig:frame = ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)) (
+        doc = "A matrix."
+    )
+    quatf parity:rig:orientation = (1, 0, 0, 0) (
+        doc = "A quaternion."
+    )
+    texCoord2f[] parity:rig:uvs (
+        doc = "An array of texture coordinates, without a fallback."
+    )
+    token[] parity:rig:tags = ["a", "b"] (
+        doc = "An array of tokens."
+    )
+    float parity:rig:renamed = 0 (
+        customData = {
+            string apiName = "alias"
+        }
+        doc = "A float whose accessors are renamed."
+    )
+    rel parity:rig:sensors (
+        doc = "A relationship."
+    )
+}
+
+class ParityShape "ParityShape" (
+    inherits = </Gprim>
+    doc = "A concrete typed schema, which inherits from an OpenUSD schema other than Xform."
+)
+{
+    half parity:shape:size = 2 (
+        doc = "A half."
+    )
+}
+
+class "ParitySensorAPI" (
+    inherits = </APISchemaBase>
+    doc = "A single-apply API schema."
+    customData = {
+        token apiSchemaType = "singleApply"
+    }
+)
+{
+    token parity:sensor:kind = "camera" (
+        allowedTokens = ["camera", "lidar", "radar"]
+        doc = 'A token with allowed tokens, whose documentation ends with a quote, e.g. "camera"'
+    )
+    float parity:sensor:range = 10 (
+        doc = "A float."
+    )
+    rel parity:sensor:target (
+        doc = "A relationship."
+    )
+}
+
+class "ParityDriveAPI" (
+    inherits = </APISchemaBase>
+    doc = "A multiple-apply API schema."
+    customData = {
+        token apiSchemaType = "multipleApply"
+        token propertyNamespacePrefix = "parityDrive"
+    }
+)
+{
+    float stiffness = 0 (
+        doc = "A float of each instance."
+    )
+    uniform token type = "force" (
+        allowedTokens = ["force", "acceleration"]
+        doc = "A uniform token of each instance."
+    )
+    rel target (
+        doc = "A relationship of each instance."
+    )
+}
+
+class "ParityInfoAPI" (
+    inherits = </APISchemaBase>
+    doc = "A non-applied API schema."
+    customData = {
+        token apiSchemaType = "nonApplied"
+    }
+)
+{
+    string parity:info:note = "" (
+        doc = "A string."
+    )
+}

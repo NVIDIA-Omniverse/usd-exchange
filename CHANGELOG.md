@@ -62,6 +62,13 @@
 - Added `install_usdex --install-schema-dev`, which installs `usdex.schema_dev` & a `bin/usdexGenSchema` launcher into native runtimes
   - The runtime does not include Jinja2, which must be in the python environment that runs the launcher. It stages Jinja2 in the staging dir's `target-deps/jinja2`, which `--jinja2-version` selects
 - Added the `schema_dev_whl` test suite, which runs the `usdexGenSchema` tests against the wheel with its `schema-dev` extra. The `whl` suite does not install Jinja2
+- Added binaryless schemas to `usdexGenSchema`: codeless schemas with a codeful API, which a schema enables with `usdexGenerateBinarylessAPI = true` beside `skipCodeGeneration = true`
+  - Beside the codeless plugin, it generates a type-annotated Python module that depends only on OpenUSD, and inline C++ headers that require no schema library
+  - Their classes, methods, modules & headers are named as a codeful build of the schema would name them, and behave as its classes do, with a few documented exceptions in Python
+  - It covers typed, single-apply, multiple-apply & non-applied API schemas, inheritance from the schemas of the same library & of codeful libraries, attributes, relationships & tokens
+  - Generating a binaryless schema without `skipCodeGeneration = true`, or with custom code, reports an error. Without `usdexGenerateBinarylessAPI`, the output is unchanged
+- Added the `test_usdex_binaryless` & `test_usdex_codeful` C++ tests, which build the same tests against the binaryless headers & a codeful build of a test schema
+  - The `schema_dev` tests compare its Python module with the codeful build's compiled bindings, and the `schema_dev_whl` suite with OpenUSD's `usd-core` wheel too
 
 - Added building the C++ libraries for WebAssembly with Emscripten, against an OpenUSD built for WebAssembly
   - WebAssembly is not an officially supported platform, and no WebAssembly packages are published
@@ -116,6 +123,7 @@
 - Added a Developing Schemas guide, which explains codeless schemas, with a tutorial for generating, registering & using one
 - Added Schemas to the Deployment Guide, covering how to ship codeless & codeful schemas
 - Added the licenses of `usdex.schema_dev` & `usdexGenSchema`, including Jinja2 & MarkupSafe, to the License Notices
+- Added binaryless schemas to the Developing Schemas guide, with Python & C++ examples, and to the Deployment Guide
 - Fixed the `usd-validation-nvidia` license in the License Notices, which now comes from its package rather than the usd-exchange license
 
 ## Dependencies

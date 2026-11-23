@@ -372,8 +372,12 @@ A codeless schema is data: its `plugInfo.json` and `generatedSchema.usda`. The s
 
 Only the generated files are needed at runtime, so neither the `schema.usda`, `usdexGenSchema`, nor Jinja2 need to be deployed.
 
+### Binaryless Schemas
+
+A [binaryless schema](./schema-development.md#binaryless-schemas) is a codeless schema, and ships as one, with any of the deployment options above. Its Python module & `_binaryless.py` ship beside its plugin files wherever Python applications import it, while C++ applications compile its headers in.
+
 ### Codeful Schemas
 
 A codeful schema is a compiled library, with Python bindings, alongside its `plugInfo.json` and `generatedSchema.usda`. Like the OpenUSD Exchange SDK itself, it must be compiled against the exact OpenUSD build, Python version, and platform of each runtime that loads it. See [Does it provide its own OpenUSD runtime?](#does-it-provide-its-own-openusd-runtime) and [Does it provide its own Python runtime?](#does-it-provide-its-own-python-runtime), which apply equally to codeful schemas.
 
-Prefer codeless schemas unless your schema needs custom C++ behavior, as they avoid building & shipping a schema library for each runtime.
+Prefer codeless or binaryless schemas unless your schema needs custom C++ behavior, as they avoid building & shipping a schema library for each runtime.

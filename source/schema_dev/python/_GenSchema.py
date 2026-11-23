@@ -17,6 +17,8 @@ import types
 from typing import Optional, Sequence, Union
 from unittest import mock
 
+from . import _Binaryless
+
 _PROGRAM = "usdexGenSchema"
 
 _JINJA2_REQUIRED = (
@@ -43,6 +45,12 @@ def _version() -> str:
 
     usdVersion = ".".join(str(part) for part in Usd.GetVersion())
     return f"{_PROGRAM} runs usdGenSchema from OpenUSD {usdVersion}."
+
+
+_BINARYLESS_HELP = (
+    f"For a codeless schema whose GLOBAL customData also sets {_Binaryless.KEY} = true, it generates a binaryless schema: "
+    "a Python module & C++ headers that match a codeful schema's API, without compiled code."
+)
 
 
 def _hasJinja2() -> bool:
@@ -81,6 +89,7 @@ class _Codeless:
     def __init__(self):
         self.active = False
         self.unfilledPlugInfo = None
+        self.binaryless: Optional[argparse.Namespace] = None
 
     def prepare(self, options: argparse.Namespace):
         """Fill the plugInfo.json placeholders before usdGenSchema updates it, so that usdGenSchema writes the result"""
@@ -91,9 +100,19 @@ class _Codeless:
         globalPrim = layer.GetPrimAtPath("/GLOBAL") if layer else None
         customData = dict(globalPrim.customData) if globalPrim else {}
         libraryName = customData.get("libraryName")
+        if _Binaryless.isRequested(customData) and not customData.get("skipCodeGeneration", False):
+            # stock usdGenSchema ignores the key, so implying skipCodeGeneration would make the schema codeful with it
+            print(
+                f"Error: binaryless schemas are codeless. Set skipCodeGeneration = true beside {_Binaryless.KEY} in the GLOBAL customData "
+                f"of {options.schemaPath}.",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
         if not customData.get("skipCodeGeneration", False) or not libraryName:
             return
         self.active = True
+        if _Binaryless.isRequested(customData):
+            self.binaryless = options
 
         codeGenPath = os.path.abspath(options.codeGenPath)
         plugInfoPath = os.path.join(codeGenPath, "plugInfo.json")
@@ -190,6 +209,7 @@ def _genSchema(args: Sequence[str]) -> int:
 
     if "-h" in args or "--help" in args:
         print(_version())
+        print(_BINARYLESS_HELP)
         if not hasJinja2:
             print(_JINJA2_REQUIRED)
         print()
@@ -203,6 +223,13 @@ def _genSchema(args: Sequence[str]) -> int:
     if code == 0 and codeless.unfilledPlugInfo:
         print(f"Error: validation failed, {codeless.unfilledPlugInfo} contains placeholders. Please rerun {_PROGRAM}.", file=sys.stderr)
         return 1
+    if code == 0 and codeless.binaryless:
+        options = codeless.binaryless
+        try:
+            _Binaryless.generate(options.schemaPath, options.codeGenPath, options.validate, options.quiet, options.namespace)
+        except _Binaryless.Error as error:
+            print(error, file=sys.stderr)
+            return 1
     return code
 
 
@@ -227,6 +254,9 @@ def genSchema(
     Each argument corresponds to one of the command line tool's arguments. See ``usdexGenSchema --help`` for its usage.
 
     As ``usdGenSchema`` requires, it generates in a process of its own, whose output it writes to ``sys.stdout`` & ``sys.stderr``.
+
+    For a codeless schema that also sets ``usdexGenerateBinarylessAPI = true`` in its ``GLOBAL`` customData, it also generates the Python
+    module & C++ headers of a binaryless schema.
 
     Args:
 

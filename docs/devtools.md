@@ -62,6 +62,8 @@ It accepts the same arguments as `usdGenSchema`, and generates the same files fo
 
 The files it generates can also be regenerated or validated with `usdGenSchema`.
 
+For a codeless schema that also sets `usdexGenerateBinarylessAPI = true` in its `GLOBAL` customData, it generates a [binaryless schema](./schema-development.md#binaryless-schemas): a Python module & inline C++ headers with the classes a codeful schema's build would have, which require no compiled schema library.
+
 To generate a schema, or to validate that the generated files are current (e.g. in CI/CD processes), run it from the command line:
 
 ```bash

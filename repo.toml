@@ -119,6 +119,9 @@ kind = "catch2"
 tests_per_process = 0
 executables = [
 	"$root/_build/$platform/$config/bin/test_usdex_core",
+	# the binaryless & codeful variants of the parity test schema, which must pass the same tests
+	"$root/_build/$platform/$config/bin/test_usdex_binaryless",
+	"$root/_build/$platform/$config/bin/test_usdex_codeful",
 ]
 
 [repo_test.suites.whl]
@@ -170,10 +173,15 @@ license_text = ""
 cpp.files.exclude = [
     "include/usdex/pybind/BindingUtils.h",
     "_*/**",
+    # Jinja templates, and the files generated from them, which the binaryless schema tests compare with their golden copies
+    "source/schema_dev/python/binarylessTemplates/*.h",
+    "source/schema_dev/tests/data/binaryless/*/usdexParity/**",
 ]
 python.files.exclude."++" = [
     "tools/repoman/pybind11_stubgen.py",
     "_*/**",
+    "source/schema_dev/python/binarylessTemplates/module.py",
+    "source/schema_dev/tests/data/binaryless/*/usdexParity/**",
 ]
 python.black.line_length = 150
 python.black.python_version = "py312"

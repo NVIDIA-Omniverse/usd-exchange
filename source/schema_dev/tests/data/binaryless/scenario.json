@@ -1,0 +1,1073 @@
+[
+ [
+  "tokens",
+  [
+   [
+    "'ParityBase'",
+    "'ParityBase'"
+   ],
+   [
+    "'ParityDriveAPI'",
+    "'ParityDriveAPI'"
+   ],
+   [
+    "'ParityInfoAPI'",
+    "'ParityInfoAPI'"
+   ],
+   [
+    "'ParityRig'",
+    "'ParityRig'"
+   ],
+   [
+    "'ParitySensorAPI'",
+    "'ParitySensorAPI'"
+   ],
+   [
+    "'ParityShape'",
+    "'ParityShape'"
+   ],
+   [
+    "'acceleration'",
+    "'acceleration'"
+   ],
+   [
+    "'auto_'",
+    "'auto'"
+   ],
+   [
+    "'camera'",
+    "'camera'"
+   ],
+   [
+    "'force'",
+    "'force'"
+   ],
+   [
+    "'lidar'",
+    "'lidar'"
+   ],
+   [
+    "'manual'",
+    "'manual'"
+   ],
+   [
+    "'parityBaseMass'",
+    "'parity:base:mass'"
+   ],
+   [
+    "'parityBaseMode'",
+    "'parity:base:mode'"
+   ],
+   [
+    "'parityDrive'",
+    "'parityDrive'"
+   ],
+   [
+    "'parityDrive_MultipleApplyTemplate_Stiffness'",
+    "'parityDrive:__INSTANCE_NAME__:stiffness'"
+   ],
+   [
+    "'parityDrive_MultipleApplyTemplate_Target'",
+    "'parityDrive:__INSTANCE_NAME__:target'"
+   ],
+   [
+    "'parityDrive_MultipleApplyTemplate_Type'",
+    "'parityDrive:__INSTANCE_NAME__:type'"
+   ],
+   [
+    "'parityInfoNote'",
+    "'parity:info:note'"
+   ],
+   [
+    "'parityLibraryToken'",
+    "'parityLibraryToken'"
+   ],
+   [
+    "'parityRigCount'",
+    "'parity:rig:count'"
+   ],
+   [
+    "'parityRigEnabled'",
+    "'parity:rig:enabled'"
+   ],
+   [
+    "'parityRigFrame'",
+    "'parity:rig:frame'"
+   ],
+   [
+    "'parityRigLabel'",
+    "'parity:rig:label'"
+   ],
+   [
+    "'parityRigOffset'",
+    "'parity:rig:offset'"
+   ],
+   [
+    "'parityRigOrientation'",
+    "'parity:rig:orientation'"
+   ],
+   [
+    "'parityRigPoints'",
+    "'parity:rig:points'"
+   ],
+   [
+    "'parityRigRenamed'",
+    "'parity:rig:renamed'"
+   ],
+   [
+    "'parityRigSensors'",
+    "'parity:rig:sensors'"
+   ],
+   [
+    "'parityRigTags'",
+    "'parity:rig:tags'"
+   ],
+   [
+    "'parityRigTexture'",
+    "'parity:rig:texture'"
+   ],
+   [
+    "'parityRigTint'",
+    "'parity:rig:tint'"
+   ],
+   [
+    "'parityRigUvs'",
+    "'parity:rig:uvs'"
+   ],
+   [
+    "'paritySensorKind'",
+    "'parity:sensor:kind'"
+   ],
+   [
+    "'paritySensorRange'",
+    "'parity:sensor:range'"
+   ],
+   [
+    "'paritySensorTarget'",
+    "'parity:sensor:target'"
+   ],
+   [
+    "'parityShapeSize'",
+    "'parity:shape:size'"
+   ],
+   [
+    "'radar'",
+    "'radar'"
+   ],
+   [
+    "'rigToken'",
+    "'rigToken'"
+   ]
+  ]
+ ],
+ [
+  "ParityBase TfType",
+  "UsdexParityParityBase"
+ ],
+ [
+  "ParityBase local attribute names",
+  [
+   "'parity:base:mass'",
+   "'parity:base:mode'"
+  ]
+ ],
+ [
+  "ParityBase attribute names",
+  [
+   "'visibility'",
+   "'purpose'",
+   "'xformOpOrder'",
+   "'parity:base:mass'",
+   "'parity:base:mode'"
+  ]
+ ],
+ [
+  "ParityBase default attribute names",
+  [
+   "'visibility'",
+   "'purpose'",
+   "'xformOpOrder'",
+   "'parity:base:mass'",
+   "'parity:base:mode'"
+  ]
+ ],
+ [
+  "Rig TfType",
+  "UsdexParityRig"
+ ],
+ [
+  "Rig local attribute names",
+  [
+   "'parity:rig:count'",
+   "'parity:rig:enabled'",
+   "'parity:rig:label'",
+   "'parity:rig:texture'",
+   "'parity:rig:offset'",
+   "'parity:rig:tint'",
+   "'parity:rig:points'",
+   "'parity:rig:frame'",
+   "'parity:rig:orientation'",
+   "'parity:rig:uvs'",
+   "'parity:rig:tags'",
+   "'parity:rig:renamed'"
+  ]
+ ],
+ [
+  "Rig attribute names",
+  [
+   "'visibility'",
+   "'purpose'",
+   "'xformOpOrder'",
+   "'parity:base:mass'",
+   "'parity:base:mode'",
+   "'parity:rig:count'",
+   "'parity:rig:enabled'",
+   "'parity:rig:label'",
+   "'parity:rig:texture'",
+   "'parity:rig:offset'",
+   "'parity:rig:tint'",
+   "'parity:rig:points'",
+   "'parity:rig:frame'",
+   "'parity:rig:orientation'",
+   "'parity:rig:uvs'",
+   "'parity:rig:tags'",
+   "'parity:rig:renamed'"
+  ]
+ ],
+ [
+  "Rig default attribute names",
+  [
+   "'visibility'",
+   "'purpose'",
+   "'xformOpOrder'",
+   "'parity:base:mass'",
+   "'parity:base:mode'",
+   "'parity:rig:count'",
+   "'parity:rig:enabled'",
+   "'parity:rig:label'",
+   "'parity:rig:texture'",
+   "'parity:rig:offset'",
+   "'parity:rig:tint'",
+   "'parity:rig:points'",
+   "'parity:rig:frame'",
+   "'parity:rig:orientation'",
+   "'parity:rig:uvs'",
+   "'parity:rig:tags'",
+   "'parity:rig:renamed'"
+  ]
+ ],
+ [
+  "ParityShape TfType",
+  "UsdexParityParityShape"
+ ],
+ [
+  "ParityShape local attribute names",
+  [
+   "'parity:shape:size'"
+  ]
+ ],
+ [
+  "ParityShape attribute names",
+  [
+   "'visibility'",
+   "'purpose'",
+   "'xformOpOrder'",
+   "'extent'",
+   "'primvars:displayColor'",
+   "'primvars:displayOpacity'",
+   "'doubleSided'",
+   "'orientation'",
+   "'parity:shape:size'"
+  ]
+ ],
+ [
+  "ParityShape default attribute names",
+  [
+   "'visibility'",
+   "'purpose'",
+   "'xformOpOrder'",
+   "'extent'",
+   "'primvars:displayColor'",
+   "'primvars:displayOpacity'",
+   "'doubleSided'",
+   "'orientation'",
+   "'parity:shape:size'"
+  ]
+ ],
+ [
+  "ParitySensorAPI TfType",
+  "UsdexParityParitySensorAPI"
+ ],
+ [
+  "ParitySensorAPI local attribute names",
+  [
+   "'parity:sensor:kind'",
+   "'parity:sensor:range'"
+  ]
+ ],
+ [
+  "ParitySensorAPI attribute names",
+  [
+   "'parity:sensor:kind'",
+   "'parity:sensor:range'"
+  ]
+ ],
+ [
+  "ParitySensorAPI default attribute names",
+  [
+   "'parity:sensor:kind'",
+   "'parity:sensor:range'"
+  ]
+ ],
+ [
+  "ParityDriveAPI TfType",
+  "UsdexParityParityDriveAPI"
+ ],
+ [
+  "ParityDriveAPI local attribute names",
+  [
+   "'parityDrive:__INSTANCE_NAME__:stiffness'",
+   "'parityDrive:__INSTANCE_NAME__:type'"
+  ]
+ ],
+ [
+  "ParityDriveAPI attribute names",
+  [
+   "'parityDrive:__INSTANCE_NAME__:stiffness'",
+   "'parityDrive:__INSTANCE_NAME__:type'"
+  ]
+ ],
+ [
+  "ParityDriveAPI default attribute names",
+  [
+   "'parityDrive:__INSTANCE_NAME__:stiffness'",
+   "'parityDrive:__INSTANCE_NAME__:type'"
+  ]
+ ],
+ [
+  "ParityInfoAPI TfType",
+  "UsdexParityParityInfoAPI"
+ ],
+ [
+  "ParityInfoAPI local attribute names",
+  [
+   "'parity:info:note'"
+  ]
+ ],
+ [
+  "ParityInfoAPI attribute names",
+  [
+   "'parity:info:note'"
+  ]
+ ],
+ [
+  "ParityInfoAPI default attribute names",
+  [
+   "'parity:info:note'"
+  ]
+ ],
+ [
+  "typed class bases",
+  [
+   "'Rig'",
+   "'ParityBase'",
+   "'Xform'",
+   "'Xformable'",
+   "'Imageable'"
+  ]
+ ],
+ [
+  "drive instance attribute names",
+  [
+   "'parityDrive:x:stiffness'",
+   "'parityDrive:x:type'"
+  ]
+ ],
+ [
+  "drive inherited instance attribute names",
+  [
+   "'parityDrive:y:stiffness'",
+   "'parityDrive:y:type'"
+  ]
+ ],
+ [
+  "define without a stage",
+  "raises Tf.ErrorException"
+ ],
+ [
+  "get without a stage",
+  "raises Tf.ErrorException"
+ ],
+ [
+  "define",
+  "UsdexParity.Rig(Usd.Prim(</rig>)) valid=True"
+ ],
+ [
+  "define again",
+  "UsdexParity.Rig(Usd.Prim(</rig>)) valid=True"
+ ],
+ [
+  "type name",
+  "'ParityRig'"
+ ],
+ [
+  "get",
+  "UsdexParity.Rig(Usd.Prim(</rig>)) valid=True"
+ ],
+ [
+  "get missing",
+  "UsdexParity.Rig(invalid null prim) valid=False"
+ ],
+ [
+  "default constructed",
+  "UsdexParity.Rig(invalid null prim) valid=False"
+ ],
+ [
+  "constructed from a schema object",
+  "UsdexParity.Rig(Usd.Prim(</rig>)) valid=True"
+ ],
+ [
+  "base class",
+  "UsdexParity.ParityBase(Usd.Prim(</rig>)) valid=True"
+ ],
+ [
+  "other type",
+  "UsdexParity.Rig(Usd.Prim(</xform>)) valid=False"
+ ],
+ [
+  "other type base",
+  "UsdexParity.ParityBase(Usd.Prim(</xform>)) valid=False"
+ ],
+ [
+  "rig is a prim of its type",
+  "True"
+ ],
+ [
+  "rig is a base",
+  "True"
+ ],
+ [
+  "rig is an xform",
+  "True"
+ ],
+ [
+  "inherited API",
+  "xformOpOrder token[] Sdf.VariabilityUniform authored=False value=None"
+ ],
+ [
+  "inherited xform op",
+  "'xformOp:translate'"
+ ],
+ [
+  "shape",
+  "UsdexParity.ParityShape(Usd.Prim(</shape>)) valid=True"
+ ],
+ [
+  "shape inherited API",
+  "primvars:displayColor color3f[] Sdf.VariabilityVarying authored=False value=None"
+ ],
+ [
+  "shape size",
+  "parity:shape:size half Sdf.VariabilityVarying authored=False value=2.0"
+ ],
+ [
+  "rig kind",
+  "pxr.Usd.SchemaKind.ConcreteTyped"
+ ],
+ [
+  "rig concrete",
+  "True"
+ ],
+ [
+  "rig typed",
+  "True"
+ ],
+ [
+  "rig API",
+  "False"
+ ],
+ [
+  "rig applied",
+  "False"
+ ],
+ [
+  "rig multiple-apply",
+  "False"
+ ],
+ [
+  "rig definition",
+  "definition ['parity:base:mass', 'parity:base:mode', 'parity:rig:count', 'parity:rig:enabled', 'parity:rig:frame', 'parity:rig:label', 'parity:rig:offset', 'parity:rig:orientation', 'parity:rig:points', 'parity:rig:renamed', 'parity:rig:sensors', 'parity:rig:tags', 'parity:rig:texture', 'parity:rig:tint', 'parity:rig:uvs', 'proxyPrim', 'purpose', 'visibility', 'xformOpOrder']"
+ ],
+ [
+  "rig path",
+  "Sdf.Path('/rig')"
+ ],
+ [
+  "base kind",
+  "pxr.Usd.SchemaKind.AbstractTyped"
+ ],
+ [
+  "base concrete",
+  "False"
+ ],
+ [
+  "base typed",
+  "True"
+ ],
+ [
+  "base API",
+  "False"
+ ],
+ [
+  "base applied",
+  "False"
+ ],
+ [
+  "base multiple-apply",
+  "False"
+ ],
+ [
+  "base definition",
+  "None"
+ ],
+ [
+  "base path",
+  "Sdf.Path('/rig')"
+ ],
+ [
+  "fallback GetParityBaseMassAttr",
+  "parity:base:mass double Sdf.VariabilityVarying authored=False value=1.5"
+ ],
+ [
+  "fallback GetParityBaseModeAttr",
+  "parity:base:mode token Sdf.VariabilityUniform authored=False value='auto'"
+ ],
+ [
+  "fallback GetParityRigCountAttr",
+  "parity:rig:count int Sdf.VariabilityVarying authored=False value=3"
+ ],
+ [
+  "fallback GetParityRigEnabledAttr",
+  "parity:rig:enabled bool Sdf.VariabilityVarying authored=False value=True"
+ ],
+ [
+  "fallback GetParityRigLabelAttr",
+  "parity:rig:label string Sdf.VariabilityVarying authored=False value='rig'"
+ ],
+ [
+  "fallback GetParityRigTextureAttr",
+  "parity:rig:texture asset Sdf.VariabilityVarying authored=False value=None"
+ ],
+ [
+  "fallback GetParityRigOffsetAttr",
+  "parity:rig:offset float3 Sdf.VariabilityVarying authored=False value=Gf.Vec3f(1.0, 2.0, 3.0)"
+ ],
+ [
+  "fallback GetParityRigTintAttr",
+  "parity:rig:tint color3f Sdf.VariabilityVarying authored=False value=Gf.Vec3f(0.5, 0.25, 0.125)"
+ ],
+ [
+  "fallback GetParityRigPointsAttr",
+  "parity:rig:points point3f[] Sdf.VariabilityVarying authored=False value=Vt.Vec3fArray(2, (Gf.Vec3f(0.0, 0.0, 0.0), Gf.Vec3f(1.0, 1.0, 1.0)))"
+ ],
+ [
+  "fallback GetParityRigFrameAttr",
+  "parity:rig:frame matrix4d Sdf.VariabilityVarying authored=False value=Gf.Matrix4d(1.0, 0.0, 0.0, 0.0,\n            0.0, 1.0, 0.0, 0.0,\n            0.0, 0.0, 1.0, 0.0,\n            0.0, 0.0, 0.0, 1.0)"
+ ],
+ [
+  "fallback GetParityRigOrientationAttr",
+  "parity:rig:orientation quatf Sdf.VariabilityVarying authored=False value=Gf.Quatf(1.0, Gf.Vec3f(0.0, 0.0, 0.0))"
+ ],
+ [
+  "fallback GetParityRigUvsAttr",
+  "parity:rig:uvs texCoord2f[] Sdf.VariabilityVarying authored=False value=None"
+ ],
+ [
+  "fallback GetParityRigTagsAttr",
+  "parity:rig:tags token[] Sdf.VariabilityVarying authored=False value=Vt.TokenArray(2, ('a', 'b'))"
+ ],
+ [
+  "fallback GetAliasAttr",
+  "parity:rig:renamed float Sdf.VariabilityVarying authored=False value=0.0"
+ ],
+ [
+  "create without a value",
+  "parity:rig:label string Sdf.VariabilityVarying authored=False value='rig'"
+ ],
+ [
+  "CreateParityBaseMassAttr(2)",
+  "parity:base:mass double Sdf.VariabilityVarying authored=True value=2.0"
+ ],
+ [
+  "CreateParityBaseModeAttr('manual')",
+  "parity:base:mode token Sdf.VariabilityUniform authored=True value='manual'"
+ ],
+ [
+  "CreateParityRigCountAttr(7.0)",
+  "parity:rig:count int Sdf.VariabilityVarying authored=True value=7"
+ ],
+ [
+  "CreateParityRigEnabledAttr(0)",
+  "parity:rig:enabled bool Sdf.VariabilityVarying authored=True value=False"
+ ],
+ [
+  "CreateParityRigLabelAttr('label')",
+  "parity:rig:label string Sdf.VariabilityVarying authored=True value='label'"
+ ],
+ [
+  "CreateParityRigTextureAttr('./texture.png')",
+  "parity:rig:texture asset Sdf.VariabilityVarying authored=True value=Sdf.AssetPath(authoredPath='./texture.png')"
+ ],
+ [
+  "CreateParityRigTextureAttr(Sdf.AssetPath(authoredPath='./other.png'))",
+  "parity:rig:texture asset Sdf.VariabilityVarying authored=True value=Sdf.AssetPath(authoredPath='./other.png')"
+ ],
+ [
+  "CreateParityRigOffsetAttr([4, 5, 6])",
+  "raises Tf.ErrorException"
+ ],
+ [
+  "CreateParityRigTintAttr((1, 0, 0))",
+  "parity:rig:tint color3f Sdf.VariabilityVarying authored=True value=Gf.Vec3f(1.0, 0.0, 0.0)"
+ ],
+ [
+  "CreateParityRigTintAttr(Gf.Vec3d(0.0, 1.0, 0.0))",
+  "parity:rig:tint color3f Sdf.VariabilityVarying authored=True value=Gf.Vec3f(0.0, 1.0, 0.0)"
+ ],
+ [
+  "CreateParityRigPointsAttr([(1, 2, 3), (4, 5, 6)])",
+  "parity:rig:points point3f[] Sdf.VariabilityVarying authored=True value=Vt.Vec3fArray(2, (Gf.Vec3f(1.0, 2.0, 3.0), Gf.Vec3f(4.0, 5.0, 6.0)))"
+ ],
+ [
+  "CreateParityRigFrameAttr(Gf.Matrix4d(2.0, 0.0, 0.0, 0.0,\n            0.0, 2.0, 0.0, 0.0,\n            0.0, 0.0, 2.0, 0.0,\n            0.0, 0.0, 0.0, 2.0))",
+  "parity:rig:frame matrix4d Sdf.VariabilityVarying authored=True value=Gf.Matrix4d(2.0, 0.0, 0.0, 0.0,\n            0.0, 2.0, 0.0, 0.0,\n            0.0, 0.0, 2.0, 0.0,\n            0.0, 0.0, 0.0, 2.0)"
+ ],
+ [
+  "CreateParityRigOrientationAttr(Gf.Quatf(0.0, Gf.Vec3f(1.0, 0.0, 0.0)))",
+  "parity:rig:orientation quatf Sdf.VariabilityVarying authored=True value=Gf.Quatf(0.0, Gf.Vec3f(1.0, 0.0, 0.0))"
+ ],
+ [
+  "CreateParityRigUvsAttr([(0, 1)])",
+  "parity:rig:uvs texCoord2f[] Sdf.VariabilityVarying authored=True value=Vt.Vec2fArray(1, (Gf.Vec2f(0.0, 1.0),))"
+ ],
+ [
+  "CreateParityRigTagsAttr(['x', 'y'])",
+  "parity:rig:tags token[] Sdf.VariabilityVarying authored=True value=Vt.TokenArray(2, ('x', 'y'))"
+ ],
+ [
+  "CreateAliasAttr(3)",
+  "parity:rig:renamed float Sdf.VariabilityVarying authored=True value=3.0"
+ ],
+ [
+  "create with an invalid value",
+  "raises Tf.ErrorException"
+ ],
+ [
+  "after an invalid value",
+  "parity:rig:count int Sdf.VariabilityVarying authored=True value=7"
+ ],
+ [
+  "create with keywords",
+  "parity:base:mass double Sdf.VariabilityVarying authored=True value=4.5"
+ ],
+ [
+  "sparse CreateParityBaseMassAttr(1.5)",
+  "parity:base:mass double Sdf.VariabilityVarying authored=False value=1.5"
+ ],
+ [
+  "sparse CreateParityBaseMassAttr(None)",
+  "parity:base:mass double Sdf.VariabilityVarying authored=False value=1.5"
+ ],
+ [
+  "sparse CreateParityBaseModeAttr('auto')",
+  "parity:base:mode token Sdf.VariabilityUniform authored=False value='auto'"
+ ],
+ [
+  "sparse CreateParityRigCountAttr(3.0)",
+  "parity:rig:count int Sdf.VariabilityVarying authored=False value=3"
+ ],
+ [
+  "sparse CreateParityRigEnabledAttr(1)",
+  "parity:rig:enabled bool Sdf.VariabilityVarying authored=False value=True"
+ ],
+ [
+  "sparse CreateParityRigOffsetAttr([1, 2, 3])",
+  "raises Tf.ErrorException"
+ ],
+ [
+  "sparse CreateParityRigTintAttr(Gf.Vec3f(0.5, 0.25, 0.125))",
+  "parity:rig:tint color3f Sdf.VariabilityVarying authored=False value=Gf.Vec3f(0.5, 0.25, 0.125)"
+ ],
+ [
+  "sparse CreateParityRigPointsAttr([(0, 0, 0), (1, 1, 1)])",
+  "parity:rig:points point3f[] Sdf.VariabilityVarying authored=False value=Vt.Vec3fArray(2, (Gf.Vec3f(0.0, 0.0, 0.0), Gf.Vec3f(1.0, 1.0, 1.0)))"
+ ],
+ [
+  "sparse CreateParityRigTagsAttr(['a', 'b'])",
+  "parity:rig:tags token[] Sdf.VariabilityVarying authored=False value=Vt.TokenArray(2, ('a', 'b'))"
+ ],
+ [
+  "sparse CreateParityRigUvsAttr([])",
+  "parity:rig:uvs texCoord2f[] Sdf.VariabilityVarying authored=True value=Vt.Vec2fArray()"
+ ],
+ [
+  "sparse CreateAliasAttr(0)",
+  "parity:rig:renamed float Sdf.VariabilityVarying authored=False value=0.0"
+ ],
+ [
+  "sparse properties",
+  [
+   "'parity:rig:offset'",
+   "'parity:rig:uvs'"
+  ]
+ ],
+ [
+  "sparse different value",
+  "parity:base:mass double Sdf.VariabilityVarying authored=True value=2.5"
+ ],
+ [
+  "sparse fallback after authoring",
+  "parity:base:mass double Sdf.VariabilityVarying authored=True value=1.5"
+ ],
+ [
+  "sparse invalid value",
+  "raises Tf.ErrorException"
+ ],
+ [
+  "relationship",
+  "parity:rig:sensors targets=[]"
+ ],
+ [
+  "create relationship",
+  "parity:rig:sensors targets=[]"
+ ],
+ [
+  "relationship targets",
+  "parity:rig:sensors targets=['/rig/a', '/rig/b']"
+ ],
+ [
+  "sensor before apply",
+  "UsdexParity.ParitySensorAPI(Usd.Prim(</prim>)) valid=False"
+ ],
+ [
+  "sensor can apply",
+  "True whyNot=''"
+ ],
+ [
+  "sensor can apply to a pseudo root",
+  "True whyNot=''"
+ ],
+ [
+  "sensor apply",
+  "UsdexParity.ParitySensorAPI(Usd.Prim(</prim>)) valid=True"
+ ],
+ [
+  "sensor apply to a pseudo root",
+  "raises Tf.ErrorException"
+ ],
+ [
+  "sensor applied",
+  [
+   "'ParitySensorAPI'"
+  ]
+ ],
+ [
+  "sensor has API",
+  "True"
+ ],
+ [
+  "sensor get",
+  "UsdexParity.ParitySensorAPI(Usd.Prim(</prim>)) valid=True"
+ ],
+ [
+  "sensor default constructed",
+  "UsdexParity.ParitySensorAPI(invalid null prim) valid=False"
+ ],
+ [
+  "sensor from schema object",
+  "UsdexParity.ParitySensorAPI(Usd.Prim(</xform>)) valid=False"
+ ],
+ [
+  "sensor kind",
+  "pxr.Usd.SchemaKind.SingleApplyAPI"
+ ],
+ [
+  "sensor applied API",
+  "True"
+ ],
+ [
+  "sensor multiple-apply",
+  "False"
+ ],
+ [
+  "sensor definition",
+  "definition ['parity:sensor:kind', 'parity:sensor:range', 'parity:sensor:target']"
+ ],
+ [
+  "sensor kind fallback",
+  "parity:sensor:kind token Sdf.VariabilityVarying authored=False value='camera'"
+ ],
+ [
+  "sensor sparse fallback",
+  "parity:sensor:range float Sdf.VariabilityVarying authored=False value=10.0"
+ ],
+ [
+  "sensor sparse value",
+  "parity:sensor:range float Sdf.VariabilityVarying authored=True value=25.0"
+ ],
+ [
+  "sensor kind value",
+  "parity:sensor:kind token Sdf.VariabilityVarying authored=True value='lidar'"
+ ],
+ [
+  "sensor target",
+  "parity:sensor:target targets=['/prim']"
+ ],
+ [
+  "sensor after remove",
+  "UsdexParity.ParitySensorAPI(Usd.Prim(</prim>)) valid=False"
+ ],
+ [
+  "drive can apply",
+  "True whyNot=''"
+ ],
+ [
+  "drive before apply",
+  "UsdexParity.ParityDriveAPI(Usd.Prim(</drives>), ''x'') valid=False"
+ ],
+ [
+  "drive apply",
+  [
+   "UsdexParity.ParityDriveAPI(Usd.Prim(</drives>), ''x'') valid=True",
+   "UsdexParity.ParityDriveAPI(Usd.Prim(</drives>), ''y'') valid=True"
+  ]
+ ],
+ [
+  "drive applied",
+  [
+   "'ParityDriveAPI:x'",
+   "'ParityDriveAPI:y'"
+  ]
+ ],
+ [
+  "drive has API",
+  "True"
+ ],
+ [
+  "drive get all",
+  [
+   "UsdexParity.ParityDriveAPI(Usd.Prim(</drives>), ''x'') valid=True",
+   "UsdexParity.ParityDriveAPI(Usd.Prim(</drives>), ''y'') valid=True"
+  ]
+ ],
+ [
+  "drive get by name",
+  "UsdexParity.ParityDriveAPI(Usd.Prim(</drives>), ''y'') valid=True"
+ ],
+ [
+  "drive get by path",
+  "UsdexParity.ParityDriveAPI(Usd.Prim(</drives>), ''y'') valid=True"
+ ],
+ [
+  "drive get by keywords",
+  "UsdexParity.ParityDriveAPI(Usd.Prim(</drives>), ''x'') valid=True"
+ ],
+ [
+  "drive get by prim keywords",
+  "UsdexParity.ParityDriveAPI(Usd.Prim(</drives>), ''x'') valid=True"
+ ],
+ [
+  "drive get by invalid path",
+  "raises Tf.ErrorException"
+ ],
+ [
+  "drive get without a stage",
+  "raises Tf.ErrorException"
+ ],
+ [
+  "drive constructed with a prim only",
+  "raises TypeError"
+ ],
+ [
+  "drive default constructed",
+  "UsdexParity.ParityDriveAPI(invalid null prim, '''') valid=False"
+ ],
+ [
+  "drive constructed from a schema object",
+  "UsdexParity.ParityDriveAPI(Usd.Prim(</drives>), ''y'') valid=True"
+ ],
+ [
+  "drive unapplied name",
+  "UsdexParity.ParityDriveAPI(Usd.Prim(</drives>), ''z'') valid=False"
+ ],
+ [
+  "is drive path /drives.parityDrive:x",
+  "True"
+ ],
+ [
+  "is drive path /drives.parityDrive:x:y",
+  "True"
+ ],
+ [
+  "is drive path /drives.parityDrive:x:stiffness",
+  "False"
+ ],
+ [
+  "is drive path /drives.parityDrive",
+  "False"
+ ],
+ [
+  "is drive path /drives.other:x",
+  "False"
+ ],
+ [
+  "is drive path /drives",
+  "False"
+ ],
+ [
+  "is drive Sdf.Path",
+  "True"
+ ],
+ [
+  "drive kind",
+  "pxr.Usd.SchemaKind.MultipleApplyAPI"
+ ],
+ [
+  "drive multiple-apply",
+  "True"
+ ],
+ [
+  "drive definition",
+  "definition ['parityDrive:__INSTANCE_NAME__:stiffness', 'parityDrive:__INSTANCE_NAME__:target', 'parityDrive:__INSTANCE_NAME__:type']"
+ ],
+ [
+  "drive stiffness",
+  "parityDrive:x:stiffness float Sdf.VariabilityVarying authored=False value=0.0"
+ ],
+ [
+  "drive type",
+  "parityDrive:y:type token Sdf.VariabilityUniform authored=False value='force'"
+ ],
+ [
+  "drive sparse fallback",
+  "parityDrive:x:stiffness float Sdf.VariabilityVarying authored=False value=0.0"
+ ],
+ [
+  "drive value",
+  "parityDrive:x:stiffness float Sdf.VariabilityVarying authored=True value=5.0"
+ ],
+ [
+  "drive other instance",
+  "parityDrive:y:stiffness float Sdf.VariabilityVarying authored=False value=0.0"
+ ],
+ [
+  "drive type value",
+  "parityDrive:y:type token Sdf.VariabilityUniform authored=True value='acceleration'"
+ ],
+ [
+  "drive target",
+  "parityDrive:x:target targets=['/drives']"
+ ],
+ [
+  "drive unapplied stiffness",
+  "invalid attribute"
+ ],
+ [
+  "info",
+  "UsdexParity.ParityInfoAPI(Usd.Prim(</drives>)) valid=True"
+ ],
+ [
+  "info default constructed",
+  "UsdexParity.ParityInfoAPI(invalid null prim) valid=False"
+ ],
+ [
+  "info get",
+  "UsdexParity.ParityInfoAPI(Usd.Prim(</drives>)) valid=True"
+ ],
+ [
+  "info kind",
+  "pxr.Usd.SchemaKind.NonAppliedAPI"
+ ],
+ [
+  "info applied",
+  "False"
+ ],
+ [
+  "info definition",
+  "None"
+ ],
+ [
+  "info note",
+  "invalid attribute"
+ ],
+ [
+  "info create note",
+  "parity:info:note string Sdf.VariabilityVarying authored=True value='note'"
+ ],
+ [
+  "layer",
+  [
+   "'#usda 1.0'",
+   "''",
+   "'def ParityRig \"rig\"'",
+   "'{'",
+   "'    double parity:base:mass = 4.5'",
+   "'    uniform token parity:base:mode = \"manual\"'",
+   "'    int parity:rig:count = 7'",
+   "'    bool parity:rig:enabled = 0'",
+   "'    matrix4d parity:rig:frame = ( (2, 0, 0, 0), (0, 2, 0, 0), (0, 0, 2, 0), (0, 0, 0, 2) )'",
+   "'    string parity:rig:label = \"label\"'",
+   "'    float3 parity:rig:offset'",
+   "'    quatf parity:rig:orientation = (0, 1, 0, 0)'",
+   "'    point3f[] parity:rig:points = [(1, 2, 3), (4, 5, 6)]'",
+   "'    float parity:rig:renamed = 3'",
+   "'    rel parity:rig:sensors = ['",
+   "'        </rig/a>,'",
+   "'        </rig/b>,'",
+   "'    ]'",
+   "'    token[] parity:rig:tags = [\"x\", \"y\"]'",
+   "'    asset parity:rig:texture = @./other.png@'",
+   "'    color3f parity:rig:tint = (0, 1, 0)'",
+   "'    texCoord2f[] parity:rig:uvs = [(0, 1)]'",
+   "'    double3 xformOp:translate'",
+   "'    uniform token[] xformOpOrder = [\"xformOp:translate\"]'",
+   "'}'",
+   "''",
+   "'def Xform \"xform\"'",
+   "'{'",
+   "'}'",
+   "''",
+   "'def ParityShape \"shape\"'",
+   "'{'",
+   "'}'",
+   "''",
+   "'def ParityRig \"sparse\"'",
+   "'{'",
+   "'    double parity:base:mass = 1.5'",
+   "'    string parity:rig:label'",
+   "'    float3 parity:rig:offset'",
+   "'    texCoord2f[] parity:rig:uvs = []'",
+   "'}'",
+   "''",
+   "'def Xform \"prim\" ('",
+   "'    delete apiSchemas = [\"ParitySensorAPI\"]'",
+   "')'",
+   "'{'",
+   "'    token parity:sensor:kind = \"lidar\"'",
+   "'    float parity:sensor:range = 25'",
+   "'    prepend rel parity:sensor:target = </prim>'",
+   "'}'",
+   "''",
+   "'def Xform \"drives\" ('",
+   "'    prepend apiSchemas = [\"ParityDriveAPI:x\", \"ParityDriveAPI:y\"]'",
+   "')'",
+   "'{'",
+   "'    string parity:info:note = \"note\"'",
+   "'    float parityDrive:x:stiffness = 5'",
+   "'    rel parityDrive:x:target = </drives>'",
+   "'    uniform token parityDrive:y:type = \"acceleration\"'",
+   "'}'",
+   "''"
+  ]
+ ]
+]
