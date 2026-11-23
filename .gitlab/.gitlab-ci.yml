@@ -1,7 +1,7 @@
 include:
   - project: 'omniverse/usd-exchange/usd-exchange-ci'
     file: '/modules/complete-pipeline.yml'
-    ref: 3x-3.5.1
+    ref: 3x-3.6.0
 
 variables:
-  USDEX_CI_REF: 3x-3.5.1
+  USDEX_CI_REF: 3x-3.6.0

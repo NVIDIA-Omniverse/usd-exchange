@@ -54,6 +54,9 @@ Accessing the version information is different for each file format. See [USDC V
 - To determine your current default Crate Version, serialize a new layer and check `CrateInfo::GetFileVersion`.
   - Note this will not necessarily match `GetSoftwareVersion`; it is common for a runtime to serialize an older Crate Version than it can read, to maximize portability to other runtimes.
 - If you need to target older runtimes than your default allows, be sure to set the [TfEnvSetting](https://openusd.org/release/api/env_setting_8h.html#details) `USD_WRITE_NEW_USDC_FILES_AS_VERSION` _before starting the process_.
+  - Do not target a Crate Version older than 0.8.0. It is the minimum the [AOUSD Core Specification](https://github.com/aousd/specifications-public/blob/main/core/1.1.0/core_spec.md) allows on write, and compliant readers do not need to support anything older.
+  - OpenUSD 26.11 and newer reject Crate Versions older than 0.4.0 at read time, and warn that versions from 0.4.0 up to 0.8.0 are deprecated.
+  - The OpenUSD runtime in the official OpenUSD Exchange SDK packages & wheels also rejects Crate Versions older than 0.4.0 for OpenUSD 25.05, 25.11 & 26.08. If you build OpenUSD Exchange SDK from source against your own OpenUSD older than 26.11, it reads those files unless your OpenUSD build applies the same restriction.
 
 #### USDA Version Info
 
