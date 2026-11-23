@@ -56,7 +56,7 @@
     warnings about files only codeful schemas need. `usdGenSchema` can still regenerate & validate the files
   - `--help` also reports which OpenUSD release it runs, and works without Jinja2
   - Generating a schema requires Jinja2. Without it, `usdexGenSchema` reports how to install it
-- Added the `usdex.schema_dev` python module, whose `genSchema()` function generates schemas from python, with the same options as `usdexGenSchema`
+- Added the `usdex.schema_dev` python module, whose `genSchema()` function generates schemas from python, with the same options as `usdexGenSchema`, in a process of its own
 - Added the `schema-dev` extra to the wheel, which installs Jinja2 & the `usdexGenSchema` command (`pip install usd-exchange[schema-dev]`)
 - Added `install_usdex --install-schema-dev`, which installs `usdex.schema_dev` & a `bin/usdexGenSchema` launcher into native runtimes
   - The runtime does not include Jinja2, which must be in the python environment that runs the launcher. It stages Jinja2 in the staging dir's `target-deps/jinja2`, which `--jinja2-version` selects

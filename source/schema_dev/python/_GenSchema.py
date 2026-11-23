@@ -11,6 +11,7 @@ import json
 import os
 import re
 import runpy
+import subprocess
 import sys
 import types
 from typing import Optional, Sequence, Union
@@ -29,6 +30,12 @@ _CODEFUL_FILE_WARNING = re.compile(r"WARNING: File \S+ is missing\. Run usdInitS
 # The plugInfo.json placeholders that a codeful schema's build replaces. A codeless schema has no library, and its resources sit beside its plugInfo.json
 _LIBRARY_PATH_PLACEHOLDER = "@PLUG_INFO_LIBRARY_PATH@"
 _CODELESS_PATHS = {"ResourcePath": "@PLUG_INFO_RESOURCE_PATH@", "Root": "@PLUG_INFO_ROOT@"}
+
+# usdGenSchema requires that the schema registry has no prim definitions, which would compose the properties of the API schemas the schema
+# classes include. OpenUSD reads it once, so it must be set before OpenUSD is imported
+_DISABLE_PRIM_DEFINITIONS = "USD_DISABLE_PRIM_DEFINITIONS_FOR_USDGENSCHEMA"
+
+_MAIN = "import sys; from usdex.schema_dev._GenSchema import main; sys.exit(main())"
 
 
 def _version() -> str:
@@ -199,6 +206,8 @@ def _genSchema(args: Sequence[str]) -> int:
 
 def main() -> int:
     """The ``usdexGenSchema`` command line tool, which passes its arguments to ``usdGenSchema`` unchanged"""
+    # usdGenSchema sets this before it imports OpenUSD, which is too late once its module is imported from the pxr.Usd package
+    os.environ[_DISABLE_PRIM_DEFINITIONS] = "1"
     return _genSchema(sys.argv[1:])
 
 
@@ -214,6 +223,8 @@ def genSchema(
     """Generate an OpenUSD schema, as the ``usdexGenSchema`` command line tool does
 
     Each argument corresponds to one of the command line tool's arguments. See ``usdexGenSchema --help`` for its usage.
+
+    As ``usdGenSchema`` requires, it generates in a process of its own, whose output it writes to ``sys.stdout`` & ``sys.stderr``.
 
     Args:
 
@@ -252,4 +263,13 @@ def genSchema(
     # last, as it consumes every value that follows it
     if namespace:
         args += ["--namespace", *namespace]
-    return _genSchema(args)
+    # the schema registry of the process that generates must have no prim definitions, which would break this one
+    result = subprocess.run(
+        [sys.executable, "-c", _MAIN, *args],
+        env=dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, sys.path))),
+        capture_output=True,
+        text=True,
+    )
+    sys.stdout.write(result.stdout)
+    sys.stderr.write(result.stderr)
+    return result.returncode
