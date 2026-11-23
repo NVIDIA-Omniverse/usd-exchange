@@ -69,7 +69,11 @@ JINJA2_REQUIRED = (
     "usdexGenSchema requires Jinja2 to generate schemas. When using the usd-exchange wheel, install it with "
     "`pip install usd-exchange[schema-dev]`, or provide your own Jinja2 runtime."
 )
-USD_GEN_SCHEMA = "import runpy, sys; sys.argv[0] = 'usdGenSchema'; runpy.run_module('pxr.Usd.usdGenSchema', run_name='__main__')"
+# as the usdGenSchema script runs, which sets the environment variable before it imports OpenUSD
+USD_GEN_SCHEMA = (
+    "import os, runpy, sys; os.environ['USD_DISABLE_PRIM_DEFINITIONS_FOR_USDGENSCHEMA'] = '1'; sys.argv[0] = 'usdGenSchema'; "
+    "runpy.run_module('pxr.Usd.usdGenSchema', run_name='__main__')"
+)
 
 # usdGenSchema's warnings about codeful build files, which usdexGenSchema omits for codeless schemas
 CODEFUL_FILE_WARNINGS = [
@@ -206,6 +210,35 @@ class GenerateSchemasTestCase(usdex.test.TestCase):
         for name in expected:
             self.assertEqual((self.root / "actual" / name).read_bytes(), (self.root / "expected" / name).read_bytes(), name)
         self.assertIn("@PLUG_INFO_LIBRARY_PATH@", (self.root / "actual" / "plugInfo.json").read_text())
+
+    def testRegisteredBuiltinAPISchemas(self):
+        # the schema registry's prim definitions would compose the properties of the registered API schemas a schema class includes
+        schemaPath = self.writeSchema(
+            CODELESS_SCHEMA.replace("@usdGeom/schema.usda@", "@usdPhysics/schema.usda@").replace(
+                """    inherits = </APISchemaBase>""",
+                """    inherits = </APISchemaBase>
+    prepend apiSchemas = ["PhysicsMassAPI"]""",
+            ),
+            "builtin.usda",
+        )
+        out = self.root / "out"
+        self.assertSucceeded(self.usdexGenSchema(schemaPath, out))
+        layer = Sdf.Layer.FindOrOpen(str(out / "generatedSchema.usda"))
+        api = layer.GetPrimAtPath("/UsdexTestAPI")
+        self.assertEqual(list(api.GetInfo("apiSchemas").GetAddedOrExplicitItems()), ["PhysicsMassAPI"])
+        self.assertEqual(sorted(api.properties.keys()), ["usdexTest:target", "usdexTest:value"])
+        self.assertSucceeded(self.usdexGenSchema("--validate", schemaPath, out))
+        self.assertSucceeded(self.usdGenSchema("--validate", schemaPath, out))
+
+        # including from a process whose schema registry has prim definitions
+        result = self.run_python(
+            "import sys; from pxr import Usd; from usdex.schema_dev import genSchema; "
+            "assert Usd.SchemaRegistry().FindAppliedAPIPrimDefinition('PhysicsMassAPI'); "
+            "sys.exit(genSchema(sys.argv[1], sys.argv[2], validate=True))",
+            schemaPath,
+            out,
+        )
+        self.assertSucceeded(result)
 
     def testValidate(self):
         out = self.root / "out"
