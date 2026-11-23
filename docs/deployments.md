@@ -300,3 +300,59 @@ We support a range of python versions, but if yours is unsupported, you will nee
 .. warning::
   Even if you don't require python in your application, you may still require ``libpython.so/python3.dll`` as the OpenUSD C++ libraries do link python by default unless you are using a flavor of the OpenUSD binaries without the python dependency or have explicitly built OpenUSD without python. See `install_usdex <./devtools.html#install-usdex>`_ if you want to automatically install the necessary python library.
 ```
+
+## WebAssembly
+
+The OpenUSD Exchange SDK C++ libraries can be compiled to [WebAssembly](https://webassembly.org) with the [Emscripten](https://emscripten.org) toolchain, against an OpenUSD built for WebAssembly (`build_usd.py --build-target wasm`, OpenUSD 26.03 or newer). WebAssembly is not an officially supported platform, and no WebAssembly packages are published.
+
+Configure with `emcmake` and point `USDEX_USD_ROOT` at the WebAssembly OpenUSD install:
+
+```bash
+emcmake cmake -S . -B build-wasm \
+  -DUSDEX_USD_ROOT=/path/to/your/usd-wasm
+cmake --build build-wasm --config Release
+cmake --install build-wasm --prefix /path/to/usdex-wasm
+```
+
+When targeting WebAssembly:
+
+- `usdex::core` and `usdex::rtx` are static libraries, as OpenUSD itself is.
+- Python bindings are not built.
+- OpenUSD is found through its own CMake package under `USDEX_USD_ROOT`, rather than by library path, because only its exported targets carry the `--embed-file` options that place each `plugInfo.json` and plugin resource in the module's virtual filesystem. Its dependencies (oneTBB, and MaterialX for `usdMtlx`) must be found beneath that root as well.
+- Everything compiled and linked against the SDK uses `-fexceptions` and `-pthread`, matching OpenUSD's WebAssembly build. Emscripten requires both settings to agree at compile and link time; a module linked without `-pthread` runs OpenUSD's threaded code on a single thread. `usdex::core` / `usdex::rtx` propagate both.
+- Every executable must call `usdex_target_link_usd`, which links each OpenUSD archive whole. Otherwise the linker discards the registry functions that register OpenUSD's schemas, file formats, and plugins, since nothing references them directly.
+
+```cmake
+find_package(usdex REQUIRED)
+add_executable(my_app main.cpp)
+target_link_libraries(my_app PRIVATE usdex::core)
+usdex_target_link_usd(my_app gf sdf tf usd usdGeom)
+```
+
+The `test_usdex_core` suite (`-DUSDEX_BUILD_TESTS=ON`) runs under the Emscripten SDK's Node.js: `node test_usdex_core.js`.
+
+### Running in a browser
+
+A module built against the SDK uses threads, which in a browser run as Web Workers sharing the module's memory. That memory is only available on a [cross-origin isolated](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated) page, so serve the page with these response headers:
+
+```
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+Without them, the module may still load, but it aborts with a bare `RuntimeError: Aborted()` the first time OpenUSD starts a thread. Under `require-corp`, every cross-origin resource the page loads, such as a script from a CDN, must allow it with CORS or a `Cross-Origin-Resource-Policy` header.
+
+Link the application for the browser, including `worker` so the threads can start:
+
+```cmake
+target_link_options(my_app PRIVATE
+    "SHELL:-sENVIRONMENT=web,worker"
+    "SHELL:-sALLOW_MEMORY_GROWTH=1"
+)
+```
+
+`ALLOW_MEMORY_GROWTH` lets the module's memory grow with the stages it opens. With threads, Emscripten warns that it may slow memory access from JavaScript; it does not affect the compiled code.
+
+OpenUSD dispatches work through oneTBB, which starts worker threads as it needs them and never blocks the main thread waiting for one, so it does not require threads to exist in advance. A browser only starts a new thread after the main thread returns to its event loop. Application code that blocks the main thread waiting on a thread it just created, for example by joining it, hangs. Either create those threads in advance, with `-sPTHREAD_POOL_SIZE` (which accepts an expression such as `navigator.hardwareConcurrency`), or run that code off the main thread.
+
+Files the SDK reads and writes live in Emscripten's in-memory virtual filesystem. Use Emscripten's `FS` API to move data in and out of it from JavaScript, or an `ArResolver` that fetches assets over HTTP, as in OpenUSD's `wasmFetchResolver` example.

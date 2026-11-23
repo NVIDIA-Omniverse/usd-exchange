@@ -27,7 +27,7 @@ target_compile_definitions(usdex_build_options INTERFACE
     TBB_SUPPRESS_DEPRECATED_MESSAGES  # can be removed for USD 25.08+ as those packages use onetbb, but leaving in place to support public BYOUSD
     "$<$<NOT:${_debug}>:NDEBUG>"
 )
-if(UNIX AND NOT APPLE)
+if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
     # Always the modern libstdc++ ABI; old-ABI (_GLIBCXX_USE_CXX11_ABI=0) flavors are no longer supported.
     target_compile_definitions(usdex_build_options INTERFACE
         _FILE_OFFSET_BITS=64
@@ -44,6 +44,13 @@ endif()
 target_compile_options(usdex_build_options INTERFACE
     "$<${_gnu}:-pthread;-Wno-deprecated>"
 )
+# Emscripten disables C++ exceptions & threads by default, but OpenUSD's WebAssembly build enables both, and Emscripten
+# requires each to match at compile & link time: consumers must compile & link with -fexceptions & -pthread too (-pthread
+# is compiled in above). Without -pthread at link time the module silently runs single-threaded on OpenUSD's threaded code.
+if(EMSCRIPTEN)
+    target_compile_options(usdex_build_options INTERFACE -fexceptions)
+    target_link_options(usdex_build_options INTERFACE -fexceptions -pthread)
+endif()
 # MSVC usage requirements: exceptions/RTTI + conformance + large-object support needed to compile OpenUSD headers.
 target_compile_options(usdex_build_options INTERFACE
     "$<${_msvc}:/utf-8;/bigobj;/permissive-;/Zc:__cplusplus;/EHsc;/GR>"

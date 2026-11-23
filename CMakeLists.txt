@@ -26,6 +26,10 @@ include(UsdexUSD)
 # Whether OpenUSD itself has Python is the separate USDEX_USD_WITH_PYTHON: a Python-enabled OpenUSD still
 # requires the Python development files here even with the bindings off.
 option(USDEX_BUILD_PYTHON_BINDINGS "Build the OpenUSD Exchange SDK Python bindings" ON)
+if(EMSCRIPTEN AND USDEX_BUILD_PYTHON_BINDINGS)
+    message(STATUS "usdex: Setting USDEX_BUILD_PYTHON_BINDINGS=OFF because Python bindings are not supported when targeting WebAssembly")
+    set(USDEX_BUILD_PYTHON_BINDINGS OFF CACHE BOOL "Build the OpenUSD Exchange SDK Python bindings" FORCE)
+endif()
 # Pins the ABI for the bindings. With the bindings off the version is unconstrained, because only the
 # OpenUSD distribution knows which Python it was built against.
 set(USDEX_PYTHON_VERSION "3.12" CACHE STRING "Python version for the bindings")
@@ -119,6 +123,8 @@ target_compile_options(usdex_sdk_build_options INTERFACE
 if(APPLE)
     # ld64 has no RELRO/BIND_NOW, -O1 or --gc-sections, and -s is obsolete; -dead_strip is its section GC
     target_link_options(usdex_sdk_build_options INTERFACE "$<${_release}:-Wl,-dead_strip>")
+elseif(EMSCRIPTEN)
+    # wasm-ld has no RELRO/BIND_NOW, and emcc's own optimization levels already garbage collect & strip
 else()
     target_link_options(usdex_sdk_build_options INTERFACE
         "$<${_gnu}:-Wl,-z,relro;-Wl,-z,now>"
@@ -151,18 +157,28 @@ endif()
 
 include(UsdexPythonModule)
 
+# WebAssembly has no shared libraries in OpenUSD's toolchain: OpenUSD itself builds static archives there, and so do we
+if(EMSCRIPTEN)
+    set(USDEX_LIBRARY_TYPE STATIC)
+else()
+    set(USDEX_LIBRARY_TYPE SHARED)
+endif()
+# The build-only interface targets are wrapped in BUILD_INTERFACE: a static library exports its private dependencies
+# as link-only requirements, which these must not become (consumers get their own from find_package(usdex)).
+set(USDEX_PRIVATE_BUILD_TARGETS "$<BUILD_INTERFACE:usdex_build_options>" "$<BUILD_INTERFACE:usdex_sdk_build_options>" "$<BUILD_INTERFACE:usdex_usd_headers>")
+
 # ---------------------------------------------------------------------------- usdex_core
 file(GLOB USDEX_CORE_SOURCES CONFIGURE_DEPENDS source/core/library/*.cpp)
-add_library(usdex_core SHARED ${USDEX_CORE_SOURCES})
+add_library(usdex_core ${USDEX_LIBRARY_TYPE} ${USDEX_CORE_SOURCES})
 target_include_directories(usdex_core PUBLIC "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
-target_link_libraries(usdex_core PRIVATE usdex_build_options usdex_sdk_build_options usdex_usd_headers)
+target_link_libraries(usdex_core PRIVATE ${USDEX_PRIVATE_BUILD_TARGETS})
 usdex_target_link_usd(usdex_core ar arch gf kind pcp plug sdf tf ts usd usdGeom usdLux usdMtlx usdPhysics usdShade usdUI usdUtils vt work)
 
 # ---------------------------------------------------------------------------- usdex_rtx
 file(GLOB USDEX_RTX_SOURCES CONFIGURE_DEPENDS source/rtx/library/*.cpp)
-add_library(usdex_rtx SHARED ${USDEX_RTX_SOURCES})
+add_library(usdex_rtx ${USDEX_LIBRARY_TYPE} ${USDEX_RTX_SOURCES})
 target_include_directories(usdex_rtx PUBLIC "$<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
-target_link_libraries(usdex_rtx PRIVATE usdex_build_options usdex_sdk_build_options usdex_usd_headers usdex_core)
+target_link_libraries(usdex_rtx PRIVATE ${USDEX_PRIVATE_BUILD_TARGETS} usdex_core)
 usdex_target_link_usd(usdex_rtx arch gf sdf tf usd usdGeom usdShade usdUtils vt)
 
 # embed the Windows VERSIONINFO resource (generated above) into both DLLs
@@ -212,6 +228,17 @@ if(USDEX_BUILD_TESTS)
     # declarations and leaves `operator<<(ostream&, const std::string&)` undefined at link time
     target_compile_definitions(test_usdex_core PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
     usdex_target_link_usd(test_usdex_core arch gf sdf tf usd usdGeom usdPhysics usdUtils vt)
+    if(EMSCRIPTEN)
+        # run under node (the emsdk's, which emcmake sets as CMAKE_CROSSCOMPILING_EMULATOR). The tests write only to
+        # temporary directories, which live in the in-memory filesystem beside the embedded plugin resources.
+        target_link_options(test_usdex_core PRIVATE
+            "SHELL:-sENVIRONMENT=node"
+            "SHELL:-sALLOW_MEMORY_GROWTH=1"
+            "SHELL:-sSTACK_SIZE=4MB"
+            "SHELL:-sPTHREAD_POOL_SIZE=8"
+            "SHELL:-sEXIT_RUNTIME=1"
+        )
+    endif()
 endif()
 
 # the packman config shipped in dev/ so consumers can fetch the runtime deps install_usdex needs
@@ -285,4 +312,8 @@ install(
 install(FILES "${CMAKE_BINARY_DIR}/config.packman.xml" DESTINATION dev/tools/packman)
 if(TARGET test_usdex_core)
     install(TARGETS test_usdex_core RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    if(EMSCRIPTEN)
+        # the .js launcher loads its module from beside itself
+        install(FILES "$<TARGET_FILE_DIR:test_usdex_core>/test_usdex_core.wasm" DESTINATION ${CMAKE_INSTALL_BINDIR})
+    endif()
 endif()

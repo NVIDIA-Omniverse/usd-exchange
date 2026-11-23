@@ -5,6 +5,10 @@
 # calls require configs the package does not bundle and Imath has no skip toggle).
 # Instead we add `<usd_root>/include` as a SYSTEM include and link the individual USD libraries by full path out of `<usd_root>/lib`.
 #
+# WebAssembly (Emscripten) is the exception: OpenUSD builds static archives there, and only its exported targets carry
+# what a final link needs, the `--embed-file` options that place each plugInfo.json & resource in the virtual
+# filesystem. So when targeting Wasm we find OpenUSD's own package under USDEX_USD_ROOT and link through it.
+#
 # Reusable by external consumers via find_package(usdex). Inputs: USDEX_USD_ROOT, or any prefix CMake
 # searches (CMAKE_PREFIX_PATH as a variable or an environment variable, CMAKE_INCLUDE_PATH, the system paths)
 # containing include/pxr/pxr.h. When USD is located it provides the `usdex_usd_headers` target, PXR_VERSION, and
@@ -23,6 +27,13 @@ if(USDEX_USD_ROOT AND EXISTS "${USDEX_USD_ROOT}/include/pxr/pxr.h")
     set(USDEX_USD_ROOT "${USDEX_USD_ROOT}" CACHE PATH "OpenUSD install root")
     set(USDEX_USD_INCLUDE_DIR "${USDEX_USD_ROOT}/include")
     set(USDEX_USD_LIB_DIR "${USDEX_USD_ROOT}/lib")
+
+    if(EMSCRIPTEN)
+        # the toolchain confines package searches to CMAKE_FIND_ROOT_PATH, so OpenUSD's dependencies (oneTBB, MaterialX)
+        # must be found beneath its root
+        list(APPEND CMAKE_FIND_ROOT_PATH "${USDEX_USD_ROOT}")
+        find_package(pxr REQUIRED CONFIG PATHS "${USDEX_USD_ROOT}" NO_DEFAULT_PATH)
+    endif()
 
     # usd-minimal is monolithic: one usd_ms lib instead of per-module usd_<name>. Detect via absence of usdGeom.
     file(GLOB _usd_modular_probe "${USDEX_USD_LIB_DIR}/*usdGeom*")
@@ -76,7 +87,7 @@ if(USDEX_USD_ROOT AND EXISTS "${USDEX_USD_ROOT}/include/pxr/pxr.h")
     add_library(usdex_usd_headers INTERFACE)
     target_include_directories(usdex_usd_headers SYSTEM INTERFACE "${USDEX_USD_INCLUDE_DIR}")
     target_link_directories(usdex_usd_headers INTERFACE "${USDEX_USD_LIB_DIR}")
-    if(UNIX AND NOT APPLE)
+    if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
         target_link_options(usdex_usd_headers INTERFACE "-Wl,-rpath-link,${USDEX_USD_LIB_DIR}")
     endif()
 
@@ -90,7 +101,7 @@ if(USDEX_USD_ROOT AND EXISTS "${USDEX_USD_ROOT}/include/pxr/pxr.h")
         endif()
         target_include_directories(usdex_usd_headers SYSTEM INTERFACE "${USDEX_TBB_ROOT}/include")
         target_link_directories(usdex_usd_headers INTERFACE "${USDEX_TBB_ROOT}/lib")
-        if(UNIX AND NOT APPLE)
+        if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
             target_link_options(usdex_usd_headers INTERFACE "-Wl,-rpath-link,${USDEX_TBB_ROOT}/lib")
         endif()
     else()
@@ -109,7 +120,7 @@ if(USDEX_USD_ROOT AND EXISTS "${USDEX_USD_ROOT}/include/pxr/pxr.h")
         endif()
         target_include_directories(usdex_usd_headers SYSTEM INTERFACE "${USDEX_MATERIALX_ROOT}/include")
         target_link_directories(usdex_usd_headers INTERFACE "${USDEX_MATERIALX_ROOT}/lib")
-        if(UNIX AND NOT APPLE)
+        if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
             target_link_options(usdex_usd_headers INTERFACE "-Wl,-rpath-link,${USDEX_MATERIALX_ROOT}/lib")
         endif()
     endif()
@@ -349,6 +360,50 @@ function(_usdex_glob_libraries dir regex out)
     set(${out} "${_libraries}" PARENT_SCOPE)
 endfunction()
 
+# Make an imported target that `find_package` created in this directory visible from every directory, as the native
+# usdex::* targets are. Only the directory that found a package may promote its targets.
+function(_usdex_promote_imported_target target)
+    get_target_property(_imported ${target} IMPORTED)
+    get_target_property(_global ${target} IMPORTED_GLOBAL)
+    get_target_property(_dir ${target} SOURCE_DIR)
+    if(_imported AND NOT _global AND _dir STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+        set_property(TARGET ${target} PROPERTY IMPORTED_GLOBAL TRUE)
+    endif()
+endfunction()
+
+# WebAssembly: usdex::usd::<name> wraps OpenUSD's own static target of that name (usdex::usd::usd_ms its monolithic
+# usd_m), so that linking it brings the plugin resources & MaterialX archives along.
+function(_usdex_import_wasm_targets runtime_targets)
+    get_property(_package_targets DIRECTORY PROPERTY IMPORTED_TARGETS)
+    foreach(_target IN LISTS _package_targets)
+        if(_target IN_LIST PXR_LIBRARIES OR _target MATCHES "^(MaterialX|TBB::)")
+            _usdex_promote_imported_target(${_target})
+        endif()
+    endforeach()
+    set(_usd_targets)
+    foreach(_lib IN LISTS PXR_LIBRARIES)
+        if(NOT TARGET ${_lib})
+            continue()
+        endif()
+        set(_name "${_lib}")
+        if(_lib STREQUAL "usd_m")
+            set(_name "usd_ms")
+        endif()
+        add_library(usdex::usd::${_name} INTERFACE IMPORTED GLOBAL)
+        set_property(TARGET usdex::usd::${_name} PROPERTY INTERFACE_LINK_LIBRARIES ${_lib})
+        list(APPEND _usd_targets usdex::usd::${_name})
+    endforeach()
+    if(NOT _usd_targets)
+        message(FATAL_ERROR "usdex: OpenUSD's package at ${USDEX_USD_ROOT} exports no libraries")
+    endif()
+    # the archives usdex_target_link_usd() links whole into executables
+    set_property(GLOBAL PROPERTY USDEX_USD_WASM_ARCHIVES "${PXR_LIBRARIES}")
+    # a Wasm module is self-contained: there is no runtime to stage beside it, and the plugins are embedded
+    set_property(GLOBAL PROPERTY USDEX_USD_RUNTIME_TARGETS "${_usd_targets};${runtime_targets}")
+    set_property(GLOBAL PROPERTY USDEX_USD_PLUGIN_DIRS "")
+    set_property(GLOBAL PROPERTY USDEX_USD_PLUGIN_DESTINATIONS "")
+endfunction()
+
 function(_usdex_import_runtime_targets)
     if(WIN32)
         set(_prefix "")
@@ -412,6 +467,11 @@ function(_usdex_import_runtime_targets)
     # redundant, or wrong when it names tbb12_debug.lib for a build that links release oneTBB
     if(WIN32 AND TARGET usdex::tbb)
         set_property(TARGET usdex::tbb APPEND PROPERTY INTERFACE_COMPILE_DEFINITIONS __TBB_NO_IMPLICIT_LINKAGE=1)
+    endif()
+
+    if(EMSCRIPTEN)
+        _usdex_import_wasm_targets("${_runtime_targets}")
+        return()
     endif()
 
     # MaterialX: the separate package, else the OpenUSD install it was built into (e.g. by build_usd.py)
@@ -574,7 +634,8 @@ endfunction()
 
 # Link the named OpenUSD libraries into `target` (handles `usd_`-prefixed and unprefixed names). Monolithic
 # builds ignore the names and link the single usd_ms. A Python-enabled OpenUSD additionally requires the Python
-# development files; USDEX_PYTHON_ROOT lets consumers point the helper at that runtime.
+# development files; USDEX_PYTHON_ROOT lets consumers point the helper at that runtime. When targeting WebAssembly every
+# executable must call it, even one that names no library, so that the OpenUSD archives are linked whole.
 function(usdex_target_link_usd target)
     if(NOT TARGET usdex_usd_headers)
         message(FATAL_ERROR "usdex_target_link_usd(${target}) needs OpenUSD: set -DUSDEX_USD_ROOT=<usd-install> or add it to CMAKE_PREFIX_PATH.")
@@ -589,6 +650,18 @@ function(usdex_target_link_usd target)
             endif()
             target_link_libraries(${target} PRIVATE usdex::usd::${_name})
         endforeach()
+    endif()
+
+    # WebAssembly links static archives, from which the linker drops every object nothing references, including the
+    # registry functions that register OpenUSD's schemas, file formats & plugins. So an executable links each one whole.
+    if(EMSCRIPTEN)
+        get_target_property(_usdex_target_type ${target} TYPE)
+        if(_usdex_target_type STREQUAL "EXECUTABLE")
+            get_property(_usdex_archives GLOBAL PROPERTY USDEX_USD_WASM_ARCHIVES)
+            foreach(_archive IN LISTS _usdex_archives)
+                target_link_libraries(${target} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${_archive}>")
+            endforeach()
+        endif()
     endif()
 
     # USD's public headers inline TBB, so executables must link it, even when they name no OpenUSD library. usdex::tbb
