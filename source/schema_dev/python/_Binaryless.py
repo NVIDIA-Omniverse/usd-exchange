@@ -78,6 +78,28 @@ def _pythonDoc(doc: Optional[str], default: str, indent: str) -> str:
     return text[:-1] + '\\"' if text.endswith('"') else text
 
 
+def _sortedByInheritance(classes: list) -> list:
+    """The classes, each after the class of its own library that it inherits from, & otherwise in their order
+
+    usdGenSchema sorts them by the names of their files, which drops a class that is named for its parent of another library.
+    """
+    names = {cls.cppClassName for cls in classes}
+    children: Dict[str, list] = {}
+    for cls in classes:
+        children.setdefault(cls.parentCppClassName, []).append(cls)
+    ordered: list = []
+
+    def add(cls):
+        ordered.append(cls)
+        for child in children.get(cls.cppClassName, []):
+            add(child)
+
+    for cls in classes:
+        if cls.parentCppClassName not in names:
+            add(cls)
+    return ordered
+
+
 def _pythonPackage(libraryData: dict) -> str:
     """The import path of a binaryless library's Python package, whose last component names the directory it is generated in"""
     return str(libraryData.get(PACKAGE_KEY, libraryData.get("libraryName", "")))
@@ -97,7 +119,7 @@ class _Generator:
         self.libraryName, self.libraryPath, self.libraryPrefix, self.tokensPrefix, self.useExportAPI, libraryTokens, _, classes = parsed[:8]
         # OpenUSD 25.11 & later also return the classes that reflectedAPISchemas add, which they gather the tokens from
         tokenClasses = parsed[8].values() if len(parsed) > 8 else classes
-        self.classes = usdGenSchema.getTopoSortedSchemas(classes)
+        self.classes = _sortedByInheritance(classes)
         self.tokens = usdGenSchema.GatherTokens(tokenClasses, self.libraryName, libraryTokens, includeSchemaIdentifierTokens=True)
         self._localClasses = {cls.cppClassName: cls for cls in self.classes}
         packagePath = _pythonPackage(customData)

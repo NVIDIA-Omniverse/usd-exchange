@@ -286,21 +286,22 @@ class BinarylessTestCase(usdex.test.TestCase):
         self.generate(packages / "schemas", parity)
         (packages / "schemas" / "__init__.py").touch()
         out = self.generate(self.root / "derived", derived)
-        self.assertIn("import schemas.usdexParity\n", (out / "usdexParityDerived" / "derivedRig.py").read_text())
-        self.assertIn("class DerivedRig(schemas.usdexParity.Rig):", (out / "usdexParityDerived" / "derivedRig.py").read_text())
-        self.assertIn('#include "usdexParity/rig.h"', (out / "derivedRig.h").read_text())
+        self.assertIn("import schemas.usdexParity\n", (out / "usdexParityDerived" / "rig.py").read_text())
+        # named for its parent, whose header & Python module have the same names in the other library
+        self.assertIn("class Rig(schemas.usdexParity.Rig):", (out / "usdexParityDerived" / "rig.py").read_text())
+        self.assertIn('#include "usdexParity/rig.h"', (out / "rig.h").read_text())
         self.assertSucceeded(self.usdexGenSchema("--validate", derived, out))
 
         result = self.run_python(
             "from pxr import Usd; import schemas.usdexParity as parity; import usdexParityDerived as derived; "
-            "stage = Usd.Stage.CreateInMemory(); rig = derived.DerivedRig.Define(stage, '/rig'); "
+            "stage = Usd.Stage.CreateInMemory(); rig = derived.Rig.Define(stage, '/rig'); "
             "print(rig, bool(rig), isinstance(rig, parity.Rig), rig.GetPrim().IsA(parity.Rig._GetStaticTfType())); "
             "print(rig.GetLevelAttr().Get(), rig.GetParityRigCountAttr().Get(), rig.CreateParityRigCountAttr(5).Get()); "
-            "print(derived.DerivedRig.GetSchemaAttributeNames(True) == parity.Rig.GetSchemaAttributeNames(True) + ['parityDerived:rig:level'])",
+            "print(derived.Rig.GetSchemaAttributeNames(True) == parity.Rig.GetSchemaAttributeNames(True) + ['parityDerived:rig:level'])",
             env=self.env(packages, out, pluginPaths=[packages / "schemas", out]),
         )
         self.assertSucceeded(result)
-        self.assertEqual(result.stdout.splitlines(), ["usdexParityDerived.DerivedRig(Usd.Prim(</rig>)) True True True", "3 3 5", "True"])
+        self.assertEqual(result.stdout.splitlines(), ["usdexParityDerived.Rig(Usd.Prim(</rig>)) True True True", "3 3 5", "True"])
 
     def testDerivedLibraryRequiresLibraryPath(self):
         parity = self.writeSchema("".join(line for line in SCHEMA.read_text().splitlines(True) if "libraryPath" not in line))

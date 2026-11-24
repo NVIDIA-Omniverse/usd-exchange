@@ -8,7 +8,7 @@
 #include "usdexParity/rig.h"
 #include "usdexParity/tokens.h"
 #ifdef USDEX_PARITY_DERIVED_PLUGIN_DIR
-#include "usdexParityDerived/derivedRig.h"
+#include "usdexParityDerived/rig.h"
 #endif
 
 #include <pxr/base/arch/systemInfo.h>
@@ -362,18 +362,18 @@ TEST_CASE("Non-applied API schemas")
 TEST_CASE("Typed schemas of another binaryless library")
 {
     REQUIRE(PlugRegistry::GetInstance().GetPluginWithName("usdexParityDerived"));
-    CHECK(TfType::Find<UsdexParityDerivedDerivedRig>().GetTypeName() == "UsdexParityDerivedDerivedRig");
-    CHECK(TfType::Find<UsdexParityDerivedDerivedRig>().IsA<UsdexParityRig>());
+    CHECK(TfType::Find<UsdexParityDerivedRig>().GetTypeName() == "UsdexParityDerivedRig");
+    CHECK(TfType::Find<UsdexParityDerivedRig>().IsA<UsdexParityRig>());
 
     UsdStageRefPtr stage = UsdStage::CreateInMemory();
-    UsdexParityDerivedDerivedRig derived = UsdexParityDerivedDerivedRig::Define(stage, SdfPath("/derived"));
+    UsdexParityDerivedRig derived = UsdexParityDerivedRig::Define(stage, SdfPath("/derived"));
     REQUIRE(derived);
     CHECK(derived.GetPrim().GetTypeName() == TfToken("ParityDerivedRig"));
-    CHECK(derived.GetPrim().IsA<UsdexParityDerivedDerivedRig>());
+    CHECK(derived.GetPrim().IsA<UsdexParityDerivedRig>());
     CHECK(derived.GetPrim().IsA<UsdexParityRig>());
     CHECK(derived.GetPrim().IsA<UsdGeomXform>());
     CHECK(UsdexParityRig(derived.GetPrim()));
-    CHECK(!UsdexParityDerivedDerivedRig(UsdexParityRig::Define(stage, SdfPath("/rig")).GetPrim()));
+    CHECK(!UsdexParityDerivedRig(UsdexParityRig::Define(stage, SdfPath("/rig")).GetPrim()));
 
     // the accessors of its own library's schema & of the one it inherits from
     int level = 0;
@@ -386,7 +386,7 @@ TEST_CASE("Typed schemas of another binaryless library")
     CHECK(derived.GetParityRigCountAttr().Get(&count));
     CHECK(count == 5);
 
-    const TfTokenVector& names = UsdexParityDerivedDerivedRig::GetSchemaAttributeNames(true);
+    const TfTokenVector& names = UsdexParityDerivedRig::GetSchemaAttributeNames(true);
     const TfTokenVector& rigNames = UsdexParityRig::GetSchemaAttributeNames(true);
     CHECK(names.size() == rigNames.size() + 1);
     CHECK(names.back() == UsdexParityDerivedTokens->parityDerivedRigLevel);

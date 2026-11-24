@@ -19,9 +19,9 @@ over "GLOBAL" (
 
 class ParityDerivedRig "ParityDerivedRig" (
     inherits = </ParityRig>
-    doc = "A concrete typed schema, which inherits from a typed schema of another binaryless library."
+    doc = "A concrete typed schema, which inherits from a typed schema of another binaryless library, & is named for it."
     customData = {
-        string className = "DerivedRig"
+        string className = "Rig"
     }
 )
 {
