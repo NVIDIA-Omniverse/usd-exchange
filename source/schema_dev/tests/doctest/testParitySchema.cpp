@@ -7,6 +7,9 @@
 #include "usdexParity/parityShape.h"
 #include "usdexParity/rig.h"
 #include "usdexParity/tokens.h"
+#ifdef USDEX_PARITY_DERIVED_PLUGIN_DIR
+#include "usdexParityDerived/derivedRig.h"
+#endif
 
 #include <pxr/base/arch/systemInfo.h>
 #include <pxr/base/gf/matrix4d.h>
@@ -26,14 +29,19 @@
 #include <doctest/doctest.h>
 
 #include <string>
+#include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
 int main(int argc, char** argv)
 {
     // each variant of the schema's plugin is installed beside the executable that tests it
-    std::string pluginDir = TfStringCatPaths(TfGetPathName(ArchGetExecutablePath()), USDEX_PARITY_PLUGIN_DIR);
-    PlugRegistry::GetInstance().RegisterPlugins(pluginDir);
+    std::string executableDir = TfGetPathName(ArchGetExecutablePath());
+    std::vector<std::string> pluginDirs = { TfStringCatPaths(executableDir, USDEX_PARITY_PLUGIN_DIR) };
+#ifdef USDEX_PARITY_DERIVED_PLUGIN_DIR
+    pluginDirs.push_back(TfStringCatPaths(executableDir, USDEX_PARITY_DERIVED_PLUGIN_DIR));
+#endif
+    PlugRegistry::GetInstance().RegisterPlugins(pluginDirs);
 
     doctest::Context context;
     context.applyCommandLine(argc, argv);
@@ -349,3 +357,38 @@ TEST_CASE("Non-applied API schemas")
     CHECK(info.GetParityInfoNoteAttr().Get(&note));
     CHECK(note == "note");
 }
+
+#ifdef USDEX_PARITY_DERIVED_PLUGIN_DIR
+TEST_CASE("Typed schemas of another binaryless library")
+{
+    REQUIRE(PlugRegistry::GetInstance().GetPluginWithName("usdexParityDerived"));
+    CHECK(TfType::Find<UsdexParityDerivedDerivedRig>().GetTypeName() == "UsdexParityDerivedDerivedRig");
+    CHECK(TfType::Find<UsdexParityDerivedDerivedRig>().IsA<UsdexParityRig>());
+
+    UsdStageRefPtr stage = UsdStage::CreateInMemory();
+    UsdexParityDerivedDerivedRig derived = UsdexParityDerivedDerivedRig::Define(stage, SdfPath("/derived"));
+    REQUIRE(derived);
+    CHECK(derived.GetPrim().GetTypeName() == TfToken("ParityDerivedRig"));
+    CHECK(derived.GetPrim().IsA<UsdexParityDerivedDerivedRig>());
+    CHECK(derived.GetPrim().IsA<UsdexParityRig>());
+    CHECK(derived.GetPrim().IsA<UsdGeomXform>());
+    CHECK(UsdexParityRig(derived.GetPrim()));
+    CHECK(!UsdexParityDerivedDerivedRig(UsdexParityRig::Define(stage, SdfPath("/rig")).GetPrim()));
+
+    // the accessors of its own library's schema & of the one it inherits from
+    int level = 0;
+    CHECK(derived.GetLevelAttr().Get(&level));
+    CHECK(level == 3);
+    int count = 0;
+    CHECK(derived.GetParityRigCountAttr().Get(&count));
+    CHECK(count == 3);
+    CHECK(derived.CreateParityRigCountAttr(VtValue(5)));
+    CHECK(derived.GetParityRigCountAttr().Get(&count));
+    CHECK(count == 5);
+
+    const TfTokenVector& names = UsdexParityDerivedDerivedRig::GetSchemaAttributeNames(true);
+    const TfTokenVector& rigNames = UsdexParityRig::GetSchemaAttributeNames(true);
+    CHECK(names.size() == rigNames.size() + 1);
+    CHECK(names.back() == UsdexParityDerivedTokens->parityDerivedRigLevel);
+}
+#endif

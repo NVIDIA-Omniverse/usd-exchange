@@ -9,7 +9,7 @@ import importlib
 import json
 import keyword
 import os
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Tuple
 
 KEY = "usdexGenerateBinarylessAPI"
 PACKAGE_KEY = "usdexPythonPackageName"
@@ -78,13 +78,20 @@ def _pythonDoc(doc: Optional[str], default: str, indent: str) -> str:
     return text[:-1] + '\\"' if text.endswith('"') else text
 
 
+def _pythonPackage(libraryData: dict) -> str:
+    """The import path of a binaryless library's Python package, whose last component names the directory it is generated in"""
+    return str(libraryData.get(PACKAGE_KEY, libraryData.get("libraryName", "")))
+
+
 class _Generator:
-    def __init__(self, usdGenSchema, schemaPath: str, namespace: Optional[Sequence[str]]):
-        from pxr import Sdf, Tf
+    def __init__(self, usdGenSchema, schemaPath: str):
+        from pxr import Sdf, Tf, Usd
 
         self._gen = usdGenSchema
         self._Tf = Tf
-        globalPrim = Sdf.Layer.FindOrOpen(schemaPath).GetPrimAtPath("/GLOBAL")
+        layer = Sdf.Layer.FindOrOpen(schemaPath)
+        self._stage = Usd.Stage.Open(layer)
+        globalPrim = layer.GetPrimAtPath("/GLOBAL")
         customData = dict(globalPrim.customData) if globalPrim else {}
         parsed = usdGenSchema.ParseUsd(schemaPath)
         self.libraryName, self.libraryPath, self.libraryPrefix, self.tokensPrefix, self.useExportAPI, libraryTokens, _, classes = parsed[:8]
@@ -93,11 +100,11 @@ class _Generator:
         self.classes = usdGenSchema.getTopoSortedSchemas(classes)
         self.tokens = usdGenSchema.GatherTokens(tokenClasses, self.libraryName, libraryTokens, includeSchemaIdentifierTokens=True)
         self._localClasses = {cls.cppClassName: cls for cls in self.classes}
-        self.pythonPackage = str(customData.get(PACKAGE_KEY, self.libraryName))
-        if not _isPythonName(self.pythonPackage):
-            raise Error(
-                f"Error: the Python package name {self.pythonPackage!r} is not a valid Python name. Set {PACKAGE_KEY} in the GLOBAL customData."
-            )
+        packagePath = _pythonPackage(customData)
+        if not all(_isPythonName(name) for name in packagePath.split(".")):
+            raise Error(f"Error: the Python package {packagePath!r} is not a valid Python import path. Set {PACKAGE_KEY} in the GLOBAL customData.")
+        # the directory it is generated in, within the package that the rest of its import path names
+        self.pythonPackage = packagePath.split(".")[-1]
         self.pythonModules = {cls.cppClassName: os.path.splitext(cls.GetHeaderFile())[0] for cls in self.classes}
         for cls in self.classes:
             module = self.pythonModules[cls.cppClassName]
@@ -106,14 +113,6 @@ class _Generator:
                     f"Error: {cls.usdPrimTypeName} would generate the Python module {module!r}, which is not a valid or available module name. "
                     "Set its className or fileName customData to change it."
                 )
-        if namespace:
-            self.namespaceOpen = " ".join(f"namespace {name} {{" for name in namespace)
-            self.namespaceClose = "}" * len(namespace)
-            self.namespaceUsing = "using namespace " + "::".join(namespace) + ";"
-        else:
-            self.namespaceOpen = "PXR_NAMESPACE_OPEN_SCOPE"
-            self.namespaceClose = "PXR_NAMESPACE_CLOSE_SCOPE"
-            self.namespaceUsing = "PXR_NAMESPACE_USING_DIRECTIVE"
         self._checkSupported()
 
     def _checkSupported(self):
@@ -147,6 +146,20 @@ class _Generator:
                         break
         return tfType.pythonClass
 
+    def _binarylessParent(self, cls) -> Optional[dict]:
+        """The library data & Python class name of a schema's parent, if it is a schema of another binaryless library"""
+        inherits = self._stage.GetPrimAtPath(f"/{cls.primName}").GetMetadata("inheritPaths")
+        parentPaths = self._gen._ListOpToList(inherits)
+        if not parentPaths:
+            return None
+        parentLayer, parentPrim = self._gen._GetDefiningLayerAndPrim(self._stage, parentPaths[0].name)
+        globalPrim = parentLayer.GetPrimAtPath("/GLOBAL") if parentPrim else None
+        libraryData = dict(globalPrim.customData) if globalPrim else {}
+        if not isRequested(libraryData):
+            return None
+        className = self._gen._ExtractNames(parentPrim, dict(parentPrim.customData))[1]
+        return {"libraryData": libraryData, "className": className}
+
     def _pythonParent(self, cls) -> dict:
         """The class a schema's Python class derives from, the class its inherited attribute names come from, and their imports"""
         parent = self._localClasses.get(cls.parentCppClassName)
@@ -156,11 +169,16 @@ class _Generator:
         if cls.parentCppClassName == "UsdAPISchemaBase":
             # OpenUSD's Python bindings cannot instantiate Usd.APISchemaBase, or a Python class derived from it
             return {"base": "Usd.SchemaBase", "inheritedNames": "Usd.APISchemaBase"}
+        binaryless = self._binarylessParent(cls)
+        if binaryless:
+            module = _pythonPackage(binaryless["libraryData"])
+            name = f"{module}.{binaryless['className']}"
+            return {"base": name, "inheritedNames": name, "otherModule": module}
         pythonClass = self._findPythonClass(cls.parentCppClassName)
         if pythonClass is None:
             raise Error(
                 f"Error: {cls.usdPrimTypeName} inherits from {cls.parentCppClassName}, which has no Python class. Binaryless schemas can "
-                "inherit from the schemas of their own library, or of codeful schema libraries."
+                "inherit from the schemas of their own library, of other binaryless libraries, or of codeful libraries."
             )
         module = pythonClass.__module__
         if module.startswith("pxr."):
@@ -188,12 +206,22 @@ class _Generator:
         parent = self._localClasses.get(cls.parentCppClassName)
         if parent:
             return f'"{parent.GetHeaderFile()}"'
-        if not cls.parentLibPath:
+        libraryPath = cls.parentLibPath
+        binaryless = self._binarylessParent(cls)
+        if binaryless:
+            # usdGenSchema ignores the libraryPath of codeless libraries, which binaryless libraries set to the directory of their headers
+            libraryPath = str(binaryless["libraryData"].get("libraryPath", ""))
+            if not libraryPath:
+                raise Error(
+                    f"Error: {cls.usdPrimTypeName} inherits from {cls.parentCppClassName}, whose library sets no libraryPath. Set its libraryPath "
+                    "in the GLOBAL customData of its schema to the directory its C++ headers are included from."
+                )
+        if not libraryPath:
             raise Error(
                 f"Error: {cls.usdPrimTypeName} inherits from {cls.parentCppClassName}, which has no C++ header. Binaryless schemas can "
-                "inherit from the schemas of their own library, or of codeful schema libraries."
+                "inherit from the schemas of their own library, of other binaryless libraries, or of codeful libraries."
             )
-        return f'"{cls.parentLibPath}/{cls.GetParentHeaderFile()}"'
+        return f'"{libraryPath}/{cls.GetParentHeaderFile()}"'
 
     def render(self, writer: _Writer):
         import jinja2
@@ -205,9 +233,9 @@ class _Generator:
             Proper=self._gen._ProperCase,
             Upper=self._gen._UpperCase,
             Lower=self._gen._LowerCase,
-            namespaceOpen=self.namespaceOpen,
-            namespaceClose=self.namespaceClose,
-            namespaceUsing=self.namespaceUsing,
+            namespaceOpen="PXR_NAMESPACE_OPEN_SCOPE",
+            namespaceClose="PXR_NAMESPACE_CLOSE_SCOPE",
+            namespaceUsing="PXR_NAMESPACE_USING_DIRECTIVE",
             libraryName=self.libraryName,
             libraryPath=self.libraryPath,
             libraryPrefix=self.libraryPrefix,
@@ -266,7 +294,7 @@ class _Generator:
             )
 
 
-def generate(schemaPath: str, codeGenPath: str, validate: bool, quiet: bool, namespace: Optional[Sequence[str]]):
+def generate(schemaPath: str, codeGenPath: str, validate: bool, quiet: bool):
     """Generate or validate the binaryless API of a codeless schema, after usdGenSchema has generated its plugin
 
     Raises:
@@ -274,5 +302,5 @@ def generate(schemaPath: str, codeGenPath: str, validate: bool, quiet: bool, nam
     """
     usdGenSchema = importlib.import_module("pxr.Usd.usdGenSchema")
     usdGenSchema.InitializeResolver()
-    generator = _Generator(usdGenSchema, os.path.abspath(schemaPath), namespace)
+    generator = _Generator(usdGenSchema, os.path.abspath(schemaPath))
     generator.render(_Writer(os.path.abspath(codeGenPath), validate, quiet))

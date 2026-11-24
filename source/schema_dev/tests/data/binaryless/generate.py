@@ -3,9 +3,10 @@
 
 """Generates the binaryless or codeful variant of the parity test schema, for the parity tests that the build compiles.
 
-Usage: generate.py <binaryless|codeful> <codeGenPath>
+Usage: generate.py <binaryless|codeful|derived> <codeGenPath>
 
-It runs usdexGenSchema from its source directory, as the build runs it before installing usdex.schema_dev.
+The derived variant is the binaryless library whose schema inherits from one of the parity test schema's. It runs usdexGenSchema
+from its source directory, as the build runs it before installing usdex.schema_dev.
 """
 
 import importlib.util
@@ -19,8 +20,8 @@ SCHEMA_DEV = DATA.parents[2] / "python"
 
 def codefulSchema() -> str:
     """The codeful variant of the parity test schema"""
-    lines = [line for line in (DATA / "schema.usda").read_text().splitlines(True) if "usdexGenerateBinarylessAPI" not in line]
-    return "".join(lines).replace("bool skipCodeGeneration = true", 'string libraryPath = "usdexParity"')
+    lines = (DATA / "schema.usda").read_text().splitlines(True)
+    return "".join(line for line in lines if "usdexGenerateBinarylessAPI" not in line and "skipCodeGeneration" not in line)
 
 
 def importSchemaDev():
@@ -35,7 +36,7 @@ def importSchemaDev():
 
 def main() -> int:
     variant, codeGenPath = sys.argv[1], pathlib.Path(sys.argv[2])
-    schemaPath = DATA / "schema.usda"
+    schemaPath = DATA / ("derived.usda" if variant == "derived" else "schema.usda")
     if variant == "codeful":
         schemaPath = codeGenPath.parent / "schema.usda"
         schemaPath.parent.mkdir(parents=True, exist_ok=True)

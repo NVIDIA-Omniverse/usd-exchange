@@ -108,6 +108,15 @@ class _Codeless:
                 file=sys.stderr,
             )
             raise SystemExit(1)
+        if _Binaryless.isRequested(customData) and options.namespace:
+            # a C++ class defines its TfType by its namespaced name, which would not match the TfType names usdGenSchema declares
+            print(
+                "Error: binaryless schemas do not support --namespace, as their C++ classes' TfTypes would not match the TfType names in "
+                "plugInfo.json. OpenUSD's codeful schemas have the same limitation: "
+                "https://github.com/PixarAnimationStudios/OpenUSD/issues/566 & https://github.com/PixarAnimationStudios/OpenUSD/issues/1109",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
         if not customData.get("skipCodeGeneration", False) or not libraryName:
             return
         self.active = True
@@ -226,7 +235,7 @@ def _genSchema(args: Sequence[str]) -> int:
     if code == 0 and codeless.binaryless:
         options = codeless.binaryless
         try:
-            _Binaryless.generate(options.schemaPath, options.codeGenPath, options.validate, options.quiet, options.namespace)
+            _Binaryless.generate(options.schemaPath, options.codeGenPath, options.validate, options.quiet)
         except _Binaryless.Error as error:
             print(error, file=sys.stderr)
             return 1
@@ -265,7 +274,7 @@ def genSchema(
         validate: Verify that the generated files are current, without changing them (``--validate``).
         quiet: Do not output text while generating (``--quiet``).
         namespace: The C++ namespaces to wrap the generated code of a codeful schema in, from the outermost to the innermost (``--namespace``).
-            Defaults to the OpenUSD namespace.
+            Defaults to the OpenUSD namespace. Binaryless schemas do not support it.
         templatePath: The directory containing the code generation templates (``--templates``). Defaults to the templates bundled with
             OpenUSD.
         headerTerminatorString: The string that ends the generated C++ headers of a codeful schema, after their custom code section

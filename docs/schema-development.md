@@ -375,7 +375,7 @@ Then generate the plugin as before:
 usdexGenSchema exampleSchema/schema.usda build/exampleSchema
 ```
 
-Next to `plugInfo.json` and `generatedSchema.usda`, this writes `tokens.h`, `sensorAPI.h`, and `sensorRig.h`, and the Python package in `build/exampleSchema/example`. The package is named for the library by default. To name it something else, set `usdexPythonPackageName` in the `GLOBAL` customData. `usdexGenSchema --validate` checks all of these files.
+Next to `plugInfo.json` and `generatedSchema.usda`, this writes `tokens.h`, `sensorAPI.h`, and `sensorRig.h`, and the Python package in `build/exampleSchema/example`. The package is named for the library by default. To name it something else, set `usdexPythonPackageName` in the `GLOBAL` customData, either to the package's name or to its full import path, e.g. `my_schemas._schema`, whose last component names the directory. `usdexGenSchema --validate` checks all of these files.
 
 ### Use a Binaryless Schema
 
@@ -464,12 +464,21 @@ int main()
 }
 ```
 
-The classes and `ExampleTokens` are in the `pxr` namespace, as a codeful schema's are. `usdGenSchema`'s `--namespace` option changes that, but neither its codeful code nor the binaryless headers compile in a namespace where OpenUSD's own types aren't visible.
+The classes and `ExampleTokens` are in the `pxr` namespace, as a codeful schema's are. `usdexGenSchema` doesn't support `--namespace` for binaryless schemas, as a C++ class's TfType is named after its namespaced C++ name, which wouldn't match the TfType names in `plugInfo.json`. OpenUSD's codeful schemas have the same limitation ([#566](https://github.com/PixarAnimationStudios/OpenUSD/issues/566), [#1109](https://github.com/PixarAnimationStudios/OpenUSD/issues/1109)).
 ````
 `````
 ``````
 
 `Create<Name>Attr()` authors its value the same way as in a codeful build: pass `writeSparsely` as true to leave a value that equals the schema's fallback unauthored. The Python methods also convert the value to the attribute's type first, as the compiled bindings do.
+
+### Inherit from Another Binaryless Library
+
+A typed schema can inherit from a typed schema of another binaryless library, as it can from one of a codeful library. Its `schema.usda` sublayers the other library's, and `usdexGenSchema` finds the parent's code from that library's `GLOBAL` customData:
+
+- **Its `libraryPath`** is the directory its headers are included from, e.g. `string libraryPath = "exampleSchema"` for `#include "exampleSchema/sensorRig.h"`. `usdGenSchema` ignores the `libraryPath` of a codeless schema, so it changes nothing else.
+- **Its `usdexPythonPackageName`**, or its `libraryName` if it doesn't set one, is the import path of its Python package, e.g. `my_schemas._schema`.
+
+The derived classes then subclass the parent's generated classes, so they inherit their methods in Python and in C++.
 
 ### Distribute a Binaryless Schema
 
@@ -490,4 +499,5 @@ The generated classes behave like a codeful build's, apart from these difference
 - **In Python, the classes report the package they are in**, e.g. `example.SensorAPI(Usd.Prim(</World/Rig/Camera>))`, where a codeful build reports its module, `Example`.
 - **A multiple-apply schema's `GetSchemaAttributeNames()`** also accepts `instanceName` as a keyword argument, which the compiled bindings don't.
 - **There's no custom code**, so binaryless schemas don't support `apiGetImplementation = "custom"` or `reflectedAPISchemas`, and `usdexGenSchema` reports an error for either.
-- **A typed schema can only inherit from the typed schemas of its own library, or of a codeful library**, as their classes are the only ones it can derive from. `usdexGenSchema` reports an error for a codeless or binaryless parent. API schemas always inherit from `APISchemaBase` and include other API schemas as built-ins. As in a codeful build, a built-in schema's properties are only accessible from its own class, e.g. `UsdPhysics.MassAPI(prim).GetMassAttr()`.
+- **A typed schema can't inherit from a codeless library's typed schemas**, as they have no classes to derive from. It can inherit from those of its own library, of [another binaryless library](#inherit-from-another-binaryless-library), or of a codeful library. API schemas always inherit from `APISchemaBase` and include other API schemas as built-ins. As in a codeful build, a built-in schema's properties are only accessible from its own class, e.g. `UsdPhysics.MassAPI(prim).GetMassAttr()`.
+- **There's no `--namespace` support**, as described above.

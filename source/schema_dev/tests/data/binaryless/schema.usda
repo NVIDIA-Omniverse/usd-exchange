@@ -9,6 +9,7 @@
 over "GLOBAL" (
     customData = {
         string libraryName = "usdexParity"
+        string libraryPath = "usdexParity"
         bool skipCodeGeneration = true
         bool usdexGenerateBinarylessAPI = true
         dictionary libraryTokens = {

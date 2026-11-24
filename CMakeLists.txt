@@ -333,6 +333,7 @@ elseif(USDEX_BUILD_TESTS AND USDEX_BUILD_PYTHON_BINDINGS AND NOT EMSCRIPTEN)
 
     file(GLOB _usdex_parity_inputs
         "${_usdex_parity_data}/schema.usda"
+        "${_usdex_parity_data}/derived.usda"
         "${_usdex_parity_data}/generate.py"
         "${CMAKE_CURRENT_SOURCE_DIR}/source/schema_dev/python/*.py"
         "${CMAKE_CURRENT_SOURCE_DIR}/source/schema_dev/python/binarylessTemplates/*"
@@ -357,14 +358,17 @@ elseif(USDEX_BUILD_TESTS AND USDEX_BUILD_PYTHON_BINDINGS AND NOT EMSCRIPTEN)
     if(USDEX_USD_ROOT)
         string(PREPEND _usdex_parity_python_path "${USDEX_USD_ROOT}/lib/python${_usdex_parity_sep}")
     endif()
+    # derived: a binaryless library whose schema inherits from one of the binaryless variant's
+    set(_usdex_parity_variants binaryless codeful derived)
+    set(_usdex_parity_libraries usdexParity usdexParity usdexParityDerived)
     set(_usdex_parity_saved_python_path "$ENV{PYTHONPATH}")
     set(_usdex_parity_saved_library_path "$ENV{${_usdex_parity_library_var}}")
     set(ENV{PYTHONPATH} "${_usdex_parity_python_path}")
     set(ENV{${_usdex_parity_library_var}} "${_usdex_parity_library_path}${_usdex_parity_sep}$ENV{${_usdex_parity_library_var}}")
-    foreach(_variant IN ITEMS binaryless codeful)
+    foreach(_variant _library IN ZIP_LISTS _usdex_parity_variants _usdex_parity_libraries)
         file(REMOVE_RECURSE "${_usdex_parity_generated}/${_variant}")
         execute_process(
-            COMMAND "${Python3_EXECUTABLE}" "${_usdex_parity_data}/generate.py" ${_variant} "${_usdex_parity_generated}/${_variant}/usdexParity"
+            COMMAND "${Python3_EXECUTABLE}" "${_usdex_parity_data}/generate.py" ${_variant} "${_usdex_parity_generated}/${_variant}/${_library}"
             RESULT_VARIABLE _usdex_parity_result
             OUTPUT_VARIABLE _usdex_parity_output
             ERROR_VARIABLE _usdex_parity_output
@@ -377,17 +381,22 @@ elseif(USDEX_BUILD_TESTS AND USDEX_BUILD_PYTHON_BINDINGS AND NOT EMSCRIPTEN)
     set(ENV{${_usdex_parity_library_var}} "${_usdex_parity_saved_library_path}")
 
     # binaryless: the generated headers, and nothing but the OpenUSD libraries the tests use, with the SDK's own warnings
+    # with the derived library's tests too, which have no codeful variant
     set(_usdex_parity_binaryless "${_usdex_parity_generated}/binaryless/usdexParity")
+    set(_usdex_parity_derived "${_usdex_parity_generated}/derived/usdexParityDerived")
     add_executable(test_usdex_binaryless ${_usdex_parity_test})
     set_target_properties(test_usdex_binaryless PROPERTIES INSTALL_RPATH "${USDEX_RPATH_ORIGIN}/../../${CMAKE_INSTALL_LIBDIR}")
-    target_include_directories(test_usdex_binaryless PRIVATE "${_usdex_parity_generated}/binaryless")
+    target_include_directories(test_usdex_binaryless PRIVATE "${_usdex_parity_generated}/binaryless" "${_usdex_parity_generated}/derived")
     target_include_directories(test_usdex_binaryless SYSTEM PRIVATE "${USDEX_DOCTEST_INCLUDE_DIR}")
-    target_compile_definitions(test_usdex_binaryless PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS "USDEX_PARITY_PLUGIN_DIR=\"binaryless\"")
+    target_compile_definitions(test_usdex_binaryless PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS "USDEX_PARITY_PLUGIN_DIR=\"binaryless\""
+        "USDEX_PARITY_DERIVED_PLUGIN_DIR=\"derived\"")
     target_link_libraries(test_usdex_binaryless PRIVATE usdex_build_options usdex_sdk_build_options usdex_usd_headers)
     usdex_target_link_usd(test_usdex_binaryless ${_usdex_parity_usd_libs})
     install(TARGETS test_usdex_binaryless RUNTIME DESTINATION "${_usdex_parity_dir}")
     install(FILES "${_usdex_parity_binaryless}/plugInfo.json" "${_usdex_parity_binaryless}/generatedSchema.usda"
         DESTINATION "${_usdex_parity_dir}/binaryless")
+    install(FILES "${_usdex_parity_derived}/plugInfo.json" "${_usdex_parity_derived}/generatedSchema.usda"
+        DESTINATION "${_usdex_parity_dir}/derived")
 
     # codeful: the schema library & its Python module, built as a codeful schema's own build would
     set(_usdex_parity_codeful "${_usdex_parity_generated}/codeful/usdexParity")

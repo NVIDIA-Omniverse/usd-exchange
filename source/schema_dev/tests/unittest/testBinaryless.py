@@ -20,6 +20,7 @@ import usdex.test
 
 DATA = pathlib.Path(__file__).resolve().parents[1] / "data" / "binaryless"
 SCHEMA = DATA / "schema.usda"
+DERIVED_SCHEMA = DATA / "derived.usda"
 SCENARIO = DATA / "scenario.py"
 # the files that usdGenSchema generates for every schema, rather than usdexGenSchema for binaryless schemas
 STOCK_FILES = {"generatedSchema.usda", "plugInfo.json"}
@@ -66,8 +67,7 @@ class "@PREFIX@ThingAPI" (
 def codefulSchema() -> str:
     """The codeful variant of the parity test schema"""
     lines = SCHEMA.read_text().splitlines(True)
-    lines = [line for line in lines if "usdexGenerateBinarylessAPI" not in line]
-    return "".join(lines).replace("bool skipCodeGeneration = true", 'string libraryPath = "usdexParity"')
+    return "".join(line for line in lines if "usdexGenerateBinarylessAPI" not in line and "skipCodeGeneration" not in line)
 
 
 def codefulBuild() -> pathlib.Path:
@@ -234,7 +234,7 @@ class BinarylessTestCase(usdex.test.TestCase):
                 schema.replace(
                     "bool skipCodeGeneration = true", 'bool skipCodeGeneration = true\n        string usdexPythonPackageName = "not-valid"'
                 ),
-                "Error: the Python package name 'not-valid' is not a valid Python name. Set usdexPythonPackageName",
+                "Error: the Python package 'not-valid' is not a valid Python import path. Set usdexPythonPackageName",
             ),
         ]
         for schemaText, message in cases:
@@ -248,6 +248,7 @@ class BinarylessTestCase(usdex.test.TestCase):
             base,
             self.writeSchema(
                 smallSchema("usdexBase")
+                .replace("        bool usdexGenerateBinarylessAPI = true\n", "")
                 .replace('class "UsdexBaseThingAPI"', 'class UsdexBaseThing "UsdexBaseThing"')
                 .replace("</APISchemaBase>", "</Xform>")
                 .replace('token apiSchemaType = "singleApply"', ""),
@@ -265,6 +266,48 @@ class BinarylessTestCase(usdex.test.TestCase):
         self.assertFailed(result, "Error: UsdexDerivedThing inherits from UsdexBaseUsdexBaseThing, which has no Python class")
         # it fails before writing any of the binaryless files
         self.assertEqual(generatedFiles(self.root / "derived"), STOCK_FILES)
+
+    def testNamespaceUnsupported(self):
+        # a C++ class defines its TfType by its namespaced name, which would not match the TfType names usdGenSchema declares
+        result = self.usdexGenSchema(SCHEMA, self.root / "out", "--namespace", "example")
+        self.assertFailed(result, "Error: binaryless schemas do not support --namespace")
+        self.assertIn("https://github.com/PixarAnimationStudios/OpenUSD/issues/566", result.stderr)
+        self.assertFalse((self.root / "out").exists())
+
+    def testDerivedLibrary(self):
+        # a typed schema can inherit from a typed schema of another binaryless library, whose libraryPath locates its headers, & whose
+        # usdexPythonPackageName is the import path of its Python package
+        packageName = 'string usdexPythonPackageName = "schemas.usdexParity"'
+        parity = self.writeSchema(
+            SCHEMA.read_text().replace('string libraryPath = "usdexParity"', f'string libraryPath = "usdexParity"\n        {packageName}')
+        )
+        derived = self.writeSchema(DERIVED_SCHEMA.read_text(), "derived.usda")
+        packages = self.root / "packages"
+        self.generate(packages / "schemas", parity)
+        (packages / "schemas" / "__init__.py").touch()
+        out = self.generate(self.root / "derived", derived)
+        self.assertIn("import schemas.usdexParity\n", (out / "usdexParityDerived" / "derivedRig.py").read_text())
+        self.assertIn("class DerivedRig(schemas.usdexParity.Rig):", (out / "usdexParityDerived" / "derivedRig.py").read_text())
+        self.assertIn('#include "usdexParity/rig.h"', (out / "derivedRig.h").read_text())
+        self.assertSucceeded(self.usdexGenSchema("--validate", derived, out))
+
+        result = self.run_python(
+            "from pxr import Usd; import schemas.usdexParity as parity; import usdexParityDerived as derived; "
+            "stage = Usd.Stage.CreateInMemory(); rig = derived.DerivedRig.Define(stage, '/rig'); "
+            "print(rig, bool(rig), isinstance(rig, parity.Rig), rig.GetPrim().IsA(parity.Rig._GetStaticTfType())); "
+            "print(rig.GetLevelAttr().Get(), rig.GetParityRigCountAttr().Get(), rig.CreateParityRigCountAttr(5).Get()); "
+            "print(derived.DerivedRig.GetSchemaAttributeNames(True) == parity.Rig.GetSchemaAttributeNames(True) + ['parityDerived:rig:level'])",
+            env=self.env(packages, out, pluginPaths=[packages / "schemas", out]),
+        )
+        self.assertSucceeded(result)
+        self.assertEqual(result.stdout.splitlines(), ["usdexParityDerived.DerivedRig(Usd.Prim(</rig>)) True True True", "3 3 5", "True"])
+
+    def testDerivedLibraryRequiresLibraryPath(self):
+        parity = self.writeSchema("".join(line for line in SCHEMA.read_text().splitlines(True) if "libraryPath" not in line))
+        derived = self.writeSchema(DERIVED_SCHEMA.read_text(), "derived.usda")
+        self.generate(self.root / "usdexParity", parity)
+        result = self.usdexGenSchema(derived, self.root / "derived")
+        self.assertFailed(result, "Error: ParityDerivedRig inherits from UsdexParityRig, whose library sets no libraryPath")
 
     def testPythonMatchesCodeful(self):
         # the same calls give the same results with the compiled bindings of a codeful build, generated by the same OpenUSD
