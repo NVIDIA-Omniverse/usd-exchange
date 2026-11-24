@@ -156,6 +156,8 @@ def _runUsdGenSchema(args: Sequence[str], codeless: _Codeless, hasJinja2: bool) 
     parseArgs = argparse.ArgumentParser.parse_args
 
     def parseArgsThenPrepare(parser, *parserArgs, **kwargs):
+        # Python 3.14 argparse names a program run from a zip, as the Windows console script is, `python <argv[0]>`
+        parser.prog = sys.argv[0]
         options = parseArgs(parser, *parserArgs, **kwargs)
         codeless.prepare(options)
         return options

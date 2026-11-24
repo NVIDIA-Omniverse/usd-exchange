@@ -3,6 +3,12 @@
         {
             "usd_flavor": "usd",
             "usd_ver": "26.11",
+            "python_ver": "3.14",
+            "platforms": ["windows-x86_64", "linux-x86_64", "linux-aarch64"]
+        },
+        {
+            "usd_flavor": "usd",
+            "usd_ver": "26.11",
             "python_ver": "3.13",
             "platforms": ["windows-x86_64", "linux-x86_64", "linux-aarch64"]
         },
@@ -22,6 +28,12 @@
             "usd_flavor": "usd-minimal",
             "usd_ver": "26.11",
             "python_ver": "0",
+            "platforms": ["windows-x86_64", "linux-x86_64", "linux-aarch64"]
+        },
+        {
+            "usd_flavor": "usd",
+            "usd_ver": "26.08",
+            "python_ver": "3.14",
             "platforms": ["windows-x86_64", "linux-x86_64", "linux-aarch64"]
         },
         {

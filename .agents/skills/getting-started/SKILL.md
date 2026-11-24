@@ -31,7 +31,7 @@ Two recurring failures must be prevented before any other work happens.
 | Python wheel | Pure-Python converter, scripting, prototyping, CI. No C++ to compile. | `pip install usd-exchange` (add `[test]` for `usdex.test` + `usd-validation-nvidia`, `[schema-dev]` for the `usdexGenSchema` codeless schema generator). |
 | Native (C++) install | C++ application, plugin, or mixed C++/Python with a controlled OpenUSD version. | `repo install_usdex` from a clone of `usd-exchange` *or* the [Exchange Samples](https://github.com/NVIDIA-Omniverse/usd-exchange-samples). |
 
-Pick the wheel unless the user explicitly needs C++, a non-default OpenUSD version, or a non-default Python version. The wheel locks the OpenUSD version per release; only `install_usdex` exposes `--usd-version`, `--usd-flavor`, `--python-version`, `--install-rtx`, `--install-test`, `--install-schema-dev`, `--install-extra-plugins`. Supported flavors are OpenUSD 26.11, 26.08 (default), 25.11, and 25.05, against Python 3.13, 3.12 (default), 3.11, or 3.10. OpenUSD 26.11 dropped Python 3.10.
+Pick the wheel unless the user explicitly needs C++, a non-default OpenUSD version, or a non-default Python version. The wheel locks the OpenUSD version per release; only `install_usdex` exposes `--usd-version`, `--usd-flavor`, `--python-version`, `--install-rtx`, `--install-test`, `--install-schema-dev`, `--install-extra-plugins`. Supported flavors are OpenUSD 26.11, 26.08 (default), 25.11, and 25.05, against Python 3.14, 3.13, 3.12 (default), 3.11, or 3.10. OpenUSD 26.11 dropped Python 3.10, and Python 3.14 needs OpenUSD 26.08 or newer.
 
 ## Project layout
 
