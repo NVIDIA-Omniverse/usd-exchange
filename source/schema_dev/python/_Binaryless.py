@@ -84,19 +84,12 @@ class _Generator:
         self._Tf = Tf
         globalPrim = Sdf.Layer.FindOrOpen(schemaPath).GetPrimAtPath("/GLOBAL")
         customData = dict(globalPrim.customData) if globalPrim else {}
-        (
-            self.libraryName,
-            self.libraryPath,
-            self.libraryPrefix,
-            self.tokensPrefix,
-            self.useExportAPI,
-            libraryTokens,
-            _,
-            classes,
-            classInfos,
-        ) = usdGenSchema.ParseUsd(schemaPath)
+        parsed = usdGenSchema.ParseUsd(schemaPath)
+        self.libraryName, self.libraryPath, self.libraryPrefix, self.tokensPrefix, self.useExportAPI, libraryTokens, _, classes = parsed[:8]
+        # OpenUSD 25.11 & later also return the classes that reflectedAPISchemas add, which they gather the tokens from
+        tokenClasses = parsed[8].values() if len(parsed) > 8 else classes
         self.classes = usdGenSchema.getTopoSortedSchemas(classes)
-        self.tokens = usdGenSchema.GatherTokens(classInfos.values(), self.libraryName, libraryTokens, includeSchemaIdentifierTokens=True)
+        self.tokens = usdGenSchema.GatherTokens(tokenClasses, self.libraryName, libraryTokens, includeSchemaIdentifierTokens=True)
         self._localClasses = {cls.cppClassName: cls for cls in self.classes}
         self.pythonPackage = str(customData.get(PACKAGE_KEY, self.libraryName))
         if not _isPythonName(self.pythonPackage):
