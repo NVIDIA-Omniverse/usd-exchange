@@ -42,9 +42,11 @@ class _Writer:
             print(message)
 
     def write(self, fileName: str, content: str):
-        filePath = os.path.join(self._codeGenPath, fileName)
+        filePath = os.path.join(self._codeGenPath, *fileName.split("/"))
         if not self._validate:
             os.makedirs(os.path.dirname(filePath), exist_ok=True)
+        # the schema's documentation keeps the line endings of its schema.usda, which text mode would otherwise double on Windows
+        content = content.replace("\r\n", "\n")
         if content and not content.endswith("\n"):
             content += "\n"
         if os.path.exists(filePath):

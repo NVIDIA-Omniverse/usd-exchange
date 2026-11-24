@@ -432,6 +432,10 @@ elseif(USDEX_BUILD_TESTS AND USDEX_BUILD_PYTHON_BINDINGS AND NOT EMSCRIPTEN)
     usdex_target_link_usd(usdexParity_python ${_usdex_parity_usd_libs} python)
     install(TARGETS usdexParity_python LIBRARY DESTINATION "${_usdex_parity_dir}/codeful/UsdexParity" RUNTIME DESTINATION "${_usdex_parity_dir}/codeful/UsdexParity")
     install(FILES "${_usdex_parity_data}/codeful/__init__.py" DESTINATION "${_usdex_parity_dir}/codeful/UsdexParity")
+
+    # after the SDK's own targets, as compiling both at once exhausts the memory of CI's build containers
+    add_dependencies(test_usdex_binaryless usdex_core usdex_rtx usdex_core_python usdex_rtx_python test_usdex_core)
+    add_dependencies(usdexParity usdex_core usdex_rtx usdex_core_python usdex_rtx_python test_usdex_core)
 endif()
 
 # the packman config shipped in dev/ so consumers can fetch the runtime deps install_usdex needs

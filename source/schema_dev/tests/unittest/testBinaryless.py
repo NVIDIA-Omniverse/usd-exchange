@@ -164,6 +164,14 @@ class BinarylessTestCase(usdex.test.TestCase):
         )
         self.assertFalse((out / "rig.h").exists())
 
+    def testWindowsLineEndings(self):
+        # e.g. a schema.usda that git checks out on Windows, whose multi-line documentation keeps its line endings
+        schemaPath = self.root / "source" / "crlf.usda"
+        schemaPath.parent.mkdir(parents=True, exist_ok=True)
+        schemaPath.write_bytes(SCHEMA.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+        out = self.generate(self.root / "usdexParity", schemaPath)
+        self.assertSucceeded(self.usdexGenSchema("--validate", schemaPath, out))
+
     def testRegenerationIsUnchanged(self):
         out = self.generate(self.root / "usdexParity")
         result = self.usdexGenSchema(SCHEMA, out)
