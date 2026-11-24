@@ -1,49 +1,31 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""The binaryless schema tests, which generate the parity test schema & compare it with its golden files, and with a codeful build of it.
+"""The binaryless schema tests, which generate the parity test schema & compare its Python package with a codeful build of it.
 
-The golden files are what usdexGenSchema generates for the parity test schema, in its binaryless & codeful variants. The C++ tests build
-against both variants, and the native runtime includes the codeful build of its Python module, for test_usdex_binaryless.py to compare
-the binaryless module with. To update the golden files after an intended change, run these tests with USDEX_UPDATE_GOLDEN_FILES=1 in the
-native runtime of the OpenUSD release they are generated with, and review the changes.
+The build generates the binaryless & codeful variants of the parity test schema with the OpenUSD it builds against, compiles the C++ tests
+against both, and installs the codeful build of its Python module into the native runtime, which these tests compare the binaryless
+package with. Runtimes without it, such as the wheel, compare the binaryless package across OpenUSD runtimes instead.
 """
 
 import ast
 import json
 import os
 import pathlib
-import shutil
 import subprocess
 import sys
 
 import usdex.schema_dev
 import usdex.test
-from pxr import Usd
 
 DATA = pathlib.Path(__file__).resolve().parents[1] / "data" / "binaryless"
 SCHEMA = DATA / "schema.usda"
 SCENARIO = DATA / "scenario.py"
-SCENARIO_RESULTS = DATA / "scenario.json"
-GOLDEN_BINARYLESS = DATA / "binaryless" / "usdexParity"
-GOLDEN_CODEFUL = DATA / "codeful" / "usdexParity"
-# the OpenUSD release that generates the golden files, as usdGenSchema's own output can change between releases
-GOLDEN_USD_VERSION = (0, 26, 8)
 # the files that usdGenSchema generates for every schema, rather than usdexGenSchema for binaryless schemas
 STOCK_FILES = {"generatedSchema.usda", "plugInfo.json"}
-# the files that usdInitSchema provides for a codeful schema, rather than usdGenSchema
-CODEFUL_BUILD_FILES = {"__init__.py", "module.cpp", "moduleDeps.cpp"}
-BINARYLESS_FILES = {
-    "UsdexParity.py",
-    "_binaryless.py",
-    "parityBase.h",
-    "parityDriveAPI.h",
-    "parityInfoAPI.h",
-    "paritySensorAPI.h",
-    "parityShape.h",
-    "rig.h",
-    "tokens.h",
-}
+CLASS_MODULES = {"parityBase", "parityDriveAPI", "parityInfoAPI", "paritySensorAPI", "parityShape", "rig"}
+PACKAGE_FILES = {f"usdexParity/{name}.py" for name in {"__init__", "_utils", "tokens", *CLASS_MODULES}}
+BINARYLESS_FILES = {f"{name}.h" for name in {"tokens", *CLASS_MODULES}} | PACKAGE_FILES
 
 USDEX_GEN_SCHEMA = "import sys; from usdex.schema_dev._GenSchema import main; sys.exit(main())"
 # as the usdGenSchema script runs, which sets the environment variable before it imports OpenUSD
@@ -51,9 +33,6 @@ USD_GEN_SCHEMA = (
     "import os, runpy, sys; os.environ['USD_DISABLE_PRIM_DEFINITIONS_FOR_USDGENSCHEMA'] = '1'; sys.argv[0] = 'usdGenSchema'; "
     "runpy.run_module('pxr.Usd.usdGenSchema', run_name='__main__')"
 )
-
-UPDATE_GOLDEN_FILES = os.environ.get("USDEX_UPDATE_GOLDEN_FILES") == "1"
-IS_GOLDEN_USD_VERSION = Usd.GetVersion() == GOLDEN_USD_VERSION
 
 SMALL_SCHEMA = """#usda 1.0
 (
@@ -94,11 +73,20 @@ def codefulSchema() -> str:
 def codefulBuild() -> pathlib.Path:
     """The codeful build of the parity test schema, which the native runtime installs beside its C++ tests"""
     # python/usdex/schema_dev/__init__.py, beside bin/
-    return pathlib.Path(usdex.schema_dev.__file__).resolve().parents[3] / "bin" / "usdexParity" / "codeful"
+    return pathlib.Path(usdex.schema_dev.__file__).resolve().parents[3] / "bin" / "test_usdex_parity" / "codeful"
 
 
-def smallSchema(library: str) -> str:
-    return SMALL_SCHEMA.replace("@LIBRARY@", library).replace("@PREFIX@", library[0].upper() + library[1:])
+def smallSchema(library: str, packageName: str = "") -> str:
+    schema = SMALL_SCHEMA.replace("@LIBRARY@", library).replace("@PREFIX@", library[0].upper() + library[1:])
+    if packageName:
+        schema = schema.replace(
+            "bool skipCodeGeneration = true", f'bool skipCodeGeneration = true\n        string usdexPythonPackageName = "{packageName}"'
+        )
+    return schema
+
+
+def generatedFiles(out: pathlib.Path) -> set:
+    return {path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file() and "__pycache__" not in path.parts}
 
 
 class BinarylessTestCase(usdex.test.TestCase):
@@ -130,15 +118,21 @@ class BinarylessTestCase(usdex.test.TestCase):
         self.assertSucceeded(self.usdexGenSchema(schemaPath, out))
         return out
 
-    def env(self, *pythonPaths, pluginPaths=()) -> dict:
+    def env(self, *pythonPaths, pluginPaths=(), libraryPaths=()) -> dict:
         env = dict(os.environ)
         env["PYTHONPATH"] = os.pathsep.join([*(str(path) for path in pythonPaths), *filter(None, [os.environ.get("PYTHONPATH")])])
         env["PXR_PLUGINPATH_NAME"] = os.pathsep.join(str(path) for path in pluginPaths)
+        if libraryPaths:
+            env["PATH"] = os.pathsep.join([*(str(path) for path in libraryPaths), env.get("PATH", "")])
         return env
 
-    def runScenario(self, moduleDir: pathlib.Path) -> list:
+    def runScenario(self, moduleDir: pathlib.Path, moduleName: str, libraryPaths=()) -> list:
         result = subprocess.run(
-            [sys.executable, str(SCENARIO)], capture_output=True, text=True, cwd=self.root, env=self.env(moduleDir, pluginPaths=[moduleDir])
+            [sys.executable, str(SCENARIO), moduleName],
+            capture_output=True,
+            text=True,
+            cwd=self.root,
+            env=self.env(moduleDir, pluginPaths=[moduleDir], libraryPaths=libraryPaths),
         )
         self.assertSucceeded(result)
         return json.loads(result.stdout)
@@ -148,38 +142,9 @@ class BinarylessTestCase(usdex.test.TestCase):
         for (label, value), (_, expectedValue) in zip(actual, expected):
             self.assertEqual(value, expectedValue, label)
 
-    def assertSameFiles(self, actual: pathlib.Path, expected: pathlib.Path, names):
-        for name in sorted(names):
-            self.assertEqual((actual / name).read_text(), (expected / name).read_text(), f"{name} differs from its golden file")
-
-    def testGoldenFiles(self):
+    def testGeneratedFiles(self):
         out = self.generate(self.root / "usdexParity")
-        names = {path.name for path in out.iterdir()}
-        self.assertEqual(names, BINARYLESS_FILES | STOCK_FILES)
-        if UPDATE_GOLDEN_FILES and IS_GOLDEN_USD_VERSION:
-            shutil.rmtree(GOLDEN_BINARYLESS)
-            shutil.copytree(out, GOLDEN_BINARYLESS)
-        self.assertEqual({path.name for path in GOLDEN_BINARYLESS.iterdir()}, names)
-        # the binaryless files only depend on the schema & usdexGenSchema, but usdGenSchema's own may change with each OpenUSD release
-        self.assertSameFiles(out, GOLDEN_BINARYLESS, BINARYLESS_FILES)
-        if IS_GOLDEN_USD_VERSION:
-            self.assertSameFiles(out, GOLDEN_BINARYLESS, STOCK_FILES)
-
-    def testCodefulGoldenFiles(self):
-        if not IS_GOLDEN_USD_VERSION:
-            self.skipTest(f"The codeful golden files are generated by OpenUSD {'.'.join(str(part) for part in GOLDEN_USD_VERSION[1:])}")
-        out = self.root / "usdexParity"
-        out.mkdir()
-        # as usdInitSchema provides them, so that usdGenSchema does not warn of their absence
-        for name in CODEFUL_BUILD_FILES:
-            shutil.copy(GOLDEN_CODEFUL / name, out / name)
-        self.generate(out, self.writeSchema(codefulSchema(), "codeful.usda"))
-        if UPDATE_GOLDEN_FILES:
-            shutil.rmtree(GOLDEN_CODEFUL)
-            shutil.copytree(out, GOLDEN_CODEFUL)
-        names = {path.name for path in out.iterdir()}
-        self.assertEqual({path.name for path in GOLDEN_CODEFUL.iterdir()}, names)
-        self.assertSameFiles(out, GOLDEN_CODEFUL, names - CODEFUL_BUILD_FILES)
+        self.assertEqual(generatedFiles(out), BINARYLESS_FILES | STOCK_FILES)
 
     def testValidate(self):
         out = self.generate(self.root / "usdexParity")
@@ -187,7 +152,7 @@ class BinarylessTestCase(usdex.test.TestCase):
         # usdGenSchema validates the files it generates itself
         self.assertSucceeded(self.run_python(USD_GEN_SCHEMA, "--validate", SCHEMA, out))
 
-        module = out / "UsdexParity.py"
+        module = out / "usdexParity" / "rig.py"
         module.write_text(module.read_text() + "\n# an edit\n")
         self.assertFailed(self.usdexGenSchema("--validate", SCHEMA, out), "validation failed, diffs found. Please rerun usdexGenSchema.")
         self.assertTrue(module.read_text().endswith("# an edit\n"))
@@ -224,15 +189,15 @@ class BinarylessTestCase(usdex.test.TestCase):
     def testOptIn(self):
         schemaPath = self.writeSchema(SCHEMA.read_text().replace("bool usdexGenerateBinarylessAPI = true", "bool usdexGenerateBinarylessAPI = false"))
         out = self.generate(self.root / "out", schemaPath)
-        self.assertEqual({path.name for path in out.iterdir()}, STOCK_FILES)
+        self.assertEqual(generatedFiles(out), STOCK_FILES)
 
     def testStockFilesMatchUsdGenSchema(self):
         # usdGenSchema ignores the key, and generates the same codeless plugin from the same schema
         out = self.generate(self.root / "usdexParity")
         stock = self.root / "stock"
         self.assertSucceeded(self.run_python(USD_GEN_SCHEMA, SCHEMA, stock))
-        self.assertEqual({path.name for path in stock.iterdir()}, STOCK_FILES)
-        self.assertSameFiles(out, stock, {"generatedSchema.usda"})
+        self.assertEqual(generatedFiles(stock), STOCK_FILES)
+        self.assertEqual((out / "generatedSchema.usda").read_text(), (stock / "generatedSchema.usda").read_text())
 
     def testUnsupportedSchemas(self):
         schema = SCHEMA.read_text()
@@ -252,6 +217,16 @@ class BinarylessTestCase(usdex.test.TestCase):
         }""",
                 ),
                 "Error: ParityRig sets apiGetImplementation = custom on parity:rig:renamed",
+            ),
+            (
+                schema.replace('string className = "Rig"', 'string className = "Rig"\n        string fileName = "tokens"'),
+                "Error: ParityRig would generate the Python module 'tokens', which is not a valid or available module name",
+            ),
+            (
+                schema.replace(
+                    "bool skipCodeGeneration = true", 'bool skipCodeGeneration = true\n        string usdexPythonPackageName = "not-valid"'
+                ),
+                "Error: the Python package name 'not-valid' is not a valid Python name. Set usdexPythonPackageName",
             ),
         ]
         for schemaText, message in cases:
@@ -280,24 +255,21 @@ class BinarylessTestCase(usdex.test.TestCase):
         )
         result = self.usdexGenSchema(self.writeSchema(derived, "derived.usda"), self.root / "derived")
         self.assertFailed(result, "Error: UsdexDerivedThing inherits from UsdexBaseUsdexBaseThing, which has no Python class")
+        # it fails before writing any of the binaryless files
+        self.assertEqual(generatedFiles(self.root / "derived"), STOCK_FILES)
 
     def testPythonMatchesCodeful(self):
-        out = self.generate(self.root / "usdexParity")
-        binaryless = self.runScenario(out)
+        # the same calls give the same results with the compiled bindings of a codeful build, generated by the same OpenUSD
         codeful = codefulBuild()
-        if (codeful / "UsdexParity").is_dir():
-            # the same calls give the same results with the compiled bindings of the codeful build
-            expected = self.runScenario(codeful)
-            if UPDATE_GOLDEN_FILES and IS_GOLDEN_USD_VERSION:
-                SCENARIO_RESULTS.write_text(json.dumps(expected, indent=1) + "\n")
-            self.assertSameResults(binaryless, expected)
-        elif not IS_GOLDEN_USD_VERSION:
-            self.skipTest("This runtime has no codeful build of the parity test schema, nor golden results for its OpenUSD release")
-        # otherwise, e.g. in the wheel, with the results of the codeful build
-        self.assertSameResults(binaryless, json.loads(SCENARIO_RESULTS.read_text()))
+        if not (codeful / "UsdexParity").is_dir():
+            self.skipTest("This runtime has no codeful build of the parity test schema")
+        out = self.generate(self.root / "usdexParity")
+        binaryless = self.runScenario(out, "usdexParity")
+        # Tf.PreparePythonModule finds the schema library on PATH on Windows, while it finds it by its rpath elsewhere
+        self.assertSameResults(binaryless, self.runScenario(codeful, "UsdexParity", libraryPaths=[codeful.parent]))
 
     def testUsdCore(self):
-        # the Python module depends only on OpenUSD, so it works the same with OpenUSD's own usd-core wheel
+        # the Python package depends only on OpenUSD, so it works the same with OpenUSD's own usd-core wheel
         python = os.environ.get("USDEX_USD_CORE_PYTHON")
         if not python:
             self.skipTest("Set USDEX_USD_CORE_PYTHON to a Python with OpenUSD's usd-core wheel, as the schema_dev_whl suite does")
@@ -309,70 +281,68 @@ class BinarylessTestCase(usdex.test.TestCase):
         )
         self.assertSucceeded(result)
         self.assertEqual(result.stdout.strip(), "None")
-        result = subprocess.run([python, str(SCENARIO)], capture_output=True, text=True, cwd=self.root, env=env)
+        result = subprocess.run([python, str(SCENARIO), "usdexParity"], capture_output=True, text=True, cwd=self.root, env=env)
         self.assertSucceeded(result)
-        self.assertSameResults(json.loads(result.stdout), self.runScenario(out))
+        self.assertSameResults(json.loads(result.stdout), self.runScenario(out, "usdexParity"))
 
-    def testImportsWithinItsDirectory(self):
-        out = self.generate(self.root / "packages" / "parity" / "usdexParity")
+    def testPackage(self):
         check = (
-            "import sys; from pxr import Usd; module = __import__(sys.argv[1], fromlist=['_']); "
-            "stage = Usd.Stage.CreateInMemory(); print(module.Rig.Define(stage, '/rig'))"
+            "import sys; from pxr import Usd; package = __import__(sys.argv[1], fromlist=['_']); "
+            "stage = Usd.Stage.CreateInMemory(); print(package.Rig.Define(stage, '/rig'), package.Tokens.parityLibraryToken)"
         )
 
-        # as a module in a directory on sys.path
-        result = self.run_python(check, "UsdexParity", env=self.env(out, pluginPaths=[out]))
+        # named for its library by default, in the directory of its plugin
+        out = self.generate(self.root / "usdexParity")
+        result = self.run_python(check, "usdexParity", env=self.env(out, pluginPaths=[out]))
         self.assertSucceeded(result)
-        self.assertEqual(result.stdout.strip(), "UsdexParity.Rig(Usd.Prim(</rig>))")
+        self.assertEqual(result.stdout.strip(), "usdexParity.Rig(Usd.Prim(</rig>)) parityLibraryToken")
 
-        # as the root of a package with one schema library, or in a package with several
-        (out / "__init__.py").touch()
-        (out.parent / "__init__.py").touch()
-        other = self.generate(out.parent / "usdexOther", self.writeSchema(smallSchema("usdexOther"), "other.usda"))
-        (other / "__init__.py").touch()
-        result = self.run_python(check, "usdexParity.UsdexParity", env=self.env(out.parent, pluginPaths=[out, other]))
-        self.assertSucceeded(result)
+        # or as named, e.g. as a private sub-package of a package that bundles several schemas & exports their classes
+        package = self.root / "packages" / "bundle"
+        for library, packageName in (("usdexOne", "_one"), ("usdexTwo", "_two")):
+            self.generate(package / library, self.writeSchema(smallSchema(library, packageName), f"{library}.usda"))
+            (package / library / "__init__.py").touch()
+        (package / "__init__.py").write_text("from .usdexOne._one import *\nfrom .usdexTwo._two import *\n")
         result = self.run_python(
-            "from pxr import Usd; from parity.usdexParity import UsdexParity; from parity.usdexOther import UsdexOther; "
-            "stage = Usd.Stage.CreateInMemory(); prim = stage.DefinePrim('/prim'); "
-            "print(UsdexParity.ParitySensorAPI.Apply(prim), UsdexOther.UsdexOtherThingAPI.Apply(prim), "
-            "UsdexParity._binaryless is not UsdexOther._binaryless)",
-            env=self.env(out.parent.parent, pluginPaths=[out, other]),
+            "from pxr import Usd; import bundle; stage = Usd.Stage.CreateInMemory(); prim = stage.DefinePrim('/prim'); "
+            "print(bundle.UsdexOneThingAPI.Apply(prim), bundle.UsdexTwoThingAPI.Apply(prim), "
+            "bundle.usdexOne._one._utils is not bundle.usdexTwo._two._utils)",
+            env=self.env(package.parent, pluginPaths=[package / "usdexOne", package / "usdexTwo"]),
         )
         self.assertSucceeded(result)
         self.assertEqual(
             result.stdout.strip(),
-            "UsdexParity.ParitySensorAPI(Usd.Prim(</prim>)) UsdexOther.UsdexOtherThingAPI(Usd.Prim(</prim>)) True",
+            "bundle.usdexOne._one.UsdexOneThingAPI(Usd.Prim(</prim>)) bundle.usdexTwo._two.UsdexTwoThingAPI(Usd.Prim(</prim>)) True",
         )
 
     def testRegistersNothing(self):
         # the schema's plugin must be registered for the classes to find their schemas, which importing them does not do
         out = self.generate(self.root / "usdexParity")
         result = self.run_python(
-            "from pxr import Plug, Usd; import UsdexParity; stage = Usd.Stage.CreateInMemory(); "
-            "print(Plug.Registry().GetPluginWithName('usdexParity'), UsdexParity.Rig._GetStaticTfType(), "
-            "bool(UsdexParity.Rig.Define(stage, '/rig')))",
+            "from pxr import Plug, Usd; import usdexParity; stage = Usd.Stage.CreateInMemory(); "
+            "print(Plug.Registry().GetPluginWithName('usdexParity'), usdexParity.Rig._GetStaticTfType(), "
+            "bool(usdexParity.Rig.Define(stage, '/rig')))",
             env=self.env(out),
         )
         self.assertSucceeded(result)
         self.assertEqual(result.stdout.strip(), "None Tf.Type.Unknown False")
 
     def testPythonDependencies(self):
-        # the generated Python depends on nothing but OpenUSD & the standard library
+        # the generated Python depends on nothing but OpenUSD, the standard library & the modules of its own package
         out = self.generate(self.root / "usdexParity")
-        for name in ("UsdexParity.py", "_binaryless.py"):
+        for name in PACKAGE_FILES:
             imported = set()
             for node in ast.walk(ast.parse((out / name).read_text())):
                 if isinstance(node, ast.Import):
                     imported.update(alias.name.split(".")[0] for alias in node.names)
                 elif isinstance(node, ast.ImportFrom):
-                    imported.add(node.module.split(".")[0] if node.module else ".")
+                    imported.add("." if node.level else node.module.split(".")[0])
             with self.subTest(name):
-                self.assertLessEqual(imported, {"typing", "pxr", ".", "_binaryless"})
+                self.assertLessEqual(imported, {"typing", "pxr", "."})
 
     def testTypeAnnotations(self):
         out = self.generate(self.root / "usdexParity")
-        for name in ("UsdexParity.py", "_binaryless.py"):
+        for name in PACKAGE_FILES:
             for node in ast.walk(ast.parse((out / name).read_text())):
                 if not isinstance(node, ast.FunctionDef):
                     continue

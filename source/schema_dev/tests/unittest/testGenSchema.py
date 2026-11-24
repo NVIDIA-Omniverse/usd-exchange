@@ -71,7 +71,7 @@ JINJA2_REQUIRED = (
 )
 BINARYLESS_HELP = (
     "For a codeless schema whose GLOBAL customData also sets usdexGenerateBinarylessAPI = true, it generates a binaryless schema: "
-    "a Python module & C++ headers that match a codeful schema's API, without compiled code."
+    "a Python package & C++ headers that match a codeful schema's API, without compiled code."
 )
 # as the usdGenSchema script runs, which sets the environment variable before it imports OpenUSD
 USD_GEN_SCHEMA = (

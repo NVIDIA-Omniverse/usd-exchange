@@ -374,7 +374,7 @@ Only the generated files are needed at runtime, so neither the `schema.usda`, `u
 
 ### Binaryless Schemas
 
-A [binaryless schema](./schema-development.md#binaryless-schemas) is a codeless schema, and ships as one, with any of the deployment options above. Its Python module & `_binaryless.py` ship beside its plugin files wherever Python applications import it, while C++ applications compile its headers in.
+A [binaryless schema](./schema-development.md#binaryless-schemas) ships like any other codeless schema, with any of the deployment options above. Python applications also need its generated Python package, and C++ applications compile its headers in, so there's still nothing to build for each runtime.
 
 ### Codeful Schemas
 

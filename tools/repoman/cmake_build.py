@@ -14,6 +14,7 @@ import stat
 from typing import Callable, Dict
 
 import fetch_deps
+import install_usdex
 import licenses
 import omni.repo.man
 import usd_deps
@@ -130,6 +131,15 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
         else:
             # locate the target python, not a system interpreter
             configure += [f"-DUSDEX_PYTHON_VERSION={python_ver}", f"-DUSDEX_PYTHON_ROOT={python_root}"]
+            # the parity tests generate their schema while configuring, which requires Jinja2
+            jinja2_path = f"{target_deps}/jinja2"
+            install_usdex.stage_jinja2(
+                f"{python_root}/python{exe_ext}",
+                jinja2_path,
+                config["repo_install_usdex"]["jinja2_version"],
+                omni.repo.man.resolve_tokens("${uv_extra_index_url}"),
+            )
+            configure += [f"-DUSDEX_SCHEMA_DEV_PYTHONPATH={jinja2_path}"]
         if platform.startswith("windows"):
             # on windows the abi is the MSVC toolset (e.g. v143); pin it so our binaries match the toolset of the openusd packages we link
             # the generator is explicit as only the VS generators accept a toolset & cmake defaults to NMake Makefiles when it cannot find VS

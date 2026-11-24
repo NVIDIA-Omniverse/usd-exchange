@@ -61,7 +61,7 @@ REM Verify the usd-exchange modules import from the installed wheel, not a build
 "%VENV%\Scripts\python.exe" tools\pyproject\check_wheel_imports.py
 if errorlevel 1 exit /b 1
 
-REM The Python modules of binaryless schemas must also work with OpenUSD's own usd-core wheel, without usd-exchange
+REM The Python packages of binaryless schemas must also work with OpenUSD's own usd-core wheel, without usd-exchange
 if not "%SUITE%"=="schema_dev_whl" goto :tests
 set "USD_CORE_VENV=.\_build\tests\venv-usd-core"
 for /f "delims=" %%v in ('"%VENV%\Scripts\python.exe" tools\pyproject\print_usd_version.py') do set "USD_CORE_VERSION=%%v"

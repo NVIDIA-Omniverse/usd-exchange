@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""The logic shared by every class of a binaryless schema's Python module.
+"""The logic shared by the classes of a binaryless schema's Python package.
 
 The compiled Python bindings of a codeful schema call into its C++ library, which in turn relies on protected
 ``UsdSchemaBase`` helpers that OpenUSD's Python bindings do not expose. This module reproduces that behavior with
@@ -10,27 +10,16 @@ OpenUSD's public Python API, so that the generated classes behave as the compile
 
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
-from pxr import Plug, Sdf, Tf, Usd
+from pxr import Sdf, Tf, Usd
 
 _scratchStage: Optional[Usd.Stage] = None
 _scratchAttributes: Dict[str, Usd.Attribute] = {}
-
-
-def findTfType(cppClassName: str) -> Tf.Type:
-    """The TfType of a schema class, which the schema's plugInfo.json declares, as a codeful schema's library defines it"""
-    # the plugin registry declares the TfTypes of the plugins that PXR_PLUGINPATH_NAME lists when it first looks one up
-    return Plug.Registry.FindTypeByName(cppClassName)
 
 
 def getInstanceName(schema: Usd.SchemaBase) -> str:
     """The instance name of a multiple-apply schema object, as ``GetName()`` returns it for codeful schemas"""
     # Usd.SchemaBase raises when an attribute is read from a schema object on an invalid prim, except for dunder names
     return object.__getattribute__(schema, "_instanceName")
-
-
-def raiseInvalidStage() -> None:
-    """Raise the error a codeful schema raises when it is given an invalid stage"""
-    Tf.RaiseCodingError("Invalid stage")
 
 
 def castToType(value: Any, typeName: Sdf.ValueTypeName) -> Tuple[bool, Any]:

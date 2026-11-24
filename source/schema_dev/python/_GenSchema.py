@@ -49,7 +49,7 @@ def _version() -> str:
 
 _BINARYLESS_HELP = (
     f"For a codeless schema whose GLOBAL customData also sets {_Binaryless.KEY} = true, it generates a binaryless schema: "
-    "a Python module & C++ headers that match a codeful schema's API, without compiled code."
+    "a Python package & C++ headers that match a codeful schema's API, without compiled code."
 )
 
 

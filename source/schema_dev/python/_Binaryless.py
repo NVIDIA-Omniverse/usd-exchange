@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Generates the Python module & C++ headers of a binaryless schema, beside the codeless plugin that usdGenSchema generates"""
+"""Generates the Python package & C++ headers of a binaryless schema, beside the codeless plugin that usdGenSchema generates"""
 
 import contextlib
 import difflib
@@ -9,13 +9,16 @@ import importlib
 import json
 import keyword
 import os
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 KEY = "usdexGenerateBinarylessAPI"
+PACKAGE_KEY = "usdexPythonPackageName"
 PROGRAM = "usdexGenSchema"
 
 _TEMPLATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "binarylessTemplates")
-_HELPER = "_binaryless.py"
+_HELPER = "_utils"
+# the modules of the Python package besides those of its classes
+_PACKAGE_MODULES = {"__init__", "tokens", _HELPER}
 
 
 class Error(Exception):
@@ -40,6 +43,8 @@ class _Writer:
 
     def write(self, fileName: str, content: str):
         filePath = os.path.join(self._codeGenPath, fileName)
+        if not self._validate:
+            os.makedirs(os.path.dirname(filePath), exist_ok=True)
         if content and not content.endswith("\n"):
             content += "\n"
         if os.path.exists(filePath):
@@ -59,9 +64,8 @@ class _Writer:
         self.log(f"\t    wrote {filePath}")
 
 
-def _pythonModuleName(libraryName: str) -> str:
-    # the module name of a codeful schema's Python bindings, which their reprs report
-    return libraryName[0].upper() + libraryName[1:]
+def _isPythonName(name: str) -> bool:
+    return name.isidentifier() and not keyword.iskeyword(name)
 
 
 def _pythonDoc(doc: Optional[str], default: str, indent: str) -> str:
@@ -74,10 +78,12 @@ def _pythonDoc(doc: Optional[str], default: str, indent: str) -> str:
 
 class _Generator:
     def __init__(self, usdGenSchema, schemaPath: str, namespace: Optional[Sequence[str]]):
-        from pxr import Tf
+        from pxr import Sdf, Tf
 
         self._gen = usdGenSchema
         self._Tf = Tf
+        globalPrim = Sdf.Layer.FindOrOpen(schemaPath).GetPrimAtPath("/GLOBAL")
+        customData = dict(globalPrim.customData) if globalPrim else {}
         (
             self.libraryName,
             self.libraryPath,
@@ -92,8 +98,19 @@ class _Generator:
         self.classes = usdGenSchema.getTopoSortedSchemas(classes)
         self.tokens = usdGenSchema.GatherTokens(classInfos.values(), self.libraryName, libraryTokens, includeSchemaIdentifierTokens=True)
         self._localClasses = {cls.cppClassName: cls for cls in self.classes}
-        self._pxrModules: Set[str] = {"Sdf", "Tf", "Usd"}
-        self._otherModules: Set[str] = set()
+        self.pythonPackage = str(customData.get(PACKAGE_KEY, self.libraryName))
+        if not _isPythonName(self.pythonPackage):
+            raise Error(
+                f"Error: the Python package name {self.pythonPackage!r} is not a valid Python name. Set {PACKAGE_KEY} in the GLOBAL customData."
+            )
+        self.pythonModules = {cls.cppClassName: os.path.splitext(cls.GetHeaderFile())[0] for cls in self.classes}
+        for cls in self.classes:
+            module = self.pythonModules[cls.cppClassName]
+            if not _isPythonName(module) or module in _PACKAGE_MODULES:
+                raise Error(
+                    f"Error: {cls.usdPrimTypeName} would generate the Python module {module!r}, which is not a valid or available module name. "
+                    "Set its className or fileName customData to change it."
+                )
         if namespace:
             self.namespaceOpen = " ".join(f"namespace {name} {{" for name in namespace)
             self.namespaceClose = "}" * len(namespace)
@@ -135,14 +152,15 @@ class _Generator:
                         break
         return tfType.pythonClass
 
-    def _pythonParent(self, cls) -> Tuple[str, str]:
-        """The class a schema's Python class derives from, and the class its inherited attribute names come from"""
+    def _pythonParent(self, cls) -> dict:
+        """The class a schema's Python class derives from, the class its inherited attribute names come from, and their imports"""
         parent = self._localClasses.get(cls.parentCppClassName)
         if parent:
-            return parent.className, parent.className
+            local = {"module": self.pythonModules[parent.cppClassName], "className": parent.className}
+            return {"base": parent.className, "inheritedNames": parent.className, "localParent": local}
         if cls.parentCppClassName == "UsdAPISchemaBase":
             # OpenUSD's Python bindings cannot instantiate Usd.APISchemaBase, or a Python class derived from it
-            return "Usd.SchemaBase", "Usd.APISchemaBase"
+            return {"base": "Usd.SchemaBase", "inheritedNames": "Usd.APISchemaBase"}
         pythonClass = self._findPythonClass(cls.parentCppClassName)
         if pythonClass is None:
             raise Error(
@@ -151,12 +169,25 @@ class _Generator:
             )
         module = pythonClass.__module__
         if module.startswith("pxr."):
-            self._pxrModules.add(module[4:])
             name = f"{module[4:]}.{pythonClass.__name__}"
-        else:
-            self._otherModules.add(module)
-            name = f"{module}.{pythonClass.__name__}"
-        return name, name
+            return {"base": name, "inheritedNames": name, "pxrModule": module[4:]}
+        name = f"{module}.{pythonClass.__name__}"
+        return {"base": name, "inheritedNames": name, "otherModule": module}
+
+    def _pythonImports(self, cls, parent: dict) -> Tuple[List[str], List[str]]:
+        """The typing names & import statements of a schema's Python module"""
+        typingNames = {"List", "Optional", "Union"}
+        if cls.isMultipleApply or cls.isAppliedAPISchema or any(attr.apiName for attr in cls.attrs.values()):
+            typingNames.add("Any")
+        if cls.isMultipleApply:
+            typingNames.add("overload")
+            if cls.propertyNamespace:
+                typingNames.add("Tuple")
+        pxrModules = {"Plug", "Sdf", "Tf", "Usd", *filter(None, [parent.get("pxrModule")])}
+        imports = [f"from pxr import {', '.join(sorted(pxrModules))}"]
+        if parent.get("otherModule"):
+            imports.append(f"import {parent['otherModule']}")
+        return sorted(typingNames, key=str.lower), imports
 
     def _parentInclude(self, cls) -> str:
         parent = self._localClasses.get(cls.parentCppClassName)
@@ -187,30 +218,16 @@ class _Generator:
             libraryPrefix=self.libraryPrefix,
             tokensPrefix=self.tokensPrefix,
             useExportAPI=self.useExportAPI,
-            pythonModuleName=_pythonModuleName(self.libraryName),
         )
         env.tests["pythonKeyword"] = keyword.iskeyword
         env.filters["pythonString"] = json.dumps
 
         attrNames: Dict[str, List[str]] = {}
-        propertyNames: Dict[str, List[str]] = {}
-        propertyDocs: Dict[str, Dict[str, str]] = {}
-        python: Dict[str, dict] = {}
         for cls in self.classes:
-            attrs = [cls.attrs[name] for name in cls.attrOrder]
-            rels = [cls.rels[name] for name in cls.relOrder]
-            attrNames[cls.cppClassName] = [attr.name for attr in attrs if attr.apiName != ""]
-            propertyNames[cls.cppClassName] = [prop.name for prop in [*attrs, *rels]]
-            propertyDocs[cls.cppClassName] = {
-                prop.name: _pythonDoc(prop.documentation, f"The {prop.generatedSchemaPropName} property", " " * 8) for prop in [*attrs, *rels]
-            }
-            base, inheritedNames = self._pythonParent(cls)
-            python[cls.cppClassName] = {
-                "base": base,
-                "inheritedNames": inheritedNames,
-                "kind": cls.schemaKindEnumValue.split("::")[-1],
-                "doc": _pythonDoc(cls.doc.replace("\n/// ", "\n"), f"The {cls.usdPrimTypeName} schema", " " * 4),
-            }
+            attrNames[cls.cppClassName] = [cls.attrs[name].name for name in cls.attrOrder if cls.attrs[name].apiName != ""]
+        # before writing anything, as either raises for a parent that binaryless schemas cannot inherit from
+        pythonParents = {cls.cppClassName: self._pythonParent(cls) for cls in self.classes}
+        parentIncludes = {cls.cppClassName: self._parentInclude(cls) for cls in self.classes}
 
         writer.log("Writing binaryless API:")
         writer.write("tokens.h", env.get_template("tokens.h").render(tokens=self.tokens))
@@ -219,23 +236,39 @@ class _Generator:
             hasTokenAttrs = any(attr.typeName == Sdf.ValueTypeNames.Token and attr.apiName for attr in cls.attrs.values())
             writer.write(
                 cls.GetHeaderFile(),
-                headerTemplate.render(cls=cls, hasTokenAttrs=hasTokenAttrs, parentInclude=self._parentInclude(cls), attrNames=attrNames),
+                headerTemplate.render(cls=cls, hasTokenAttrs=hasTokenAttrs, parentInclude=parentIncludes[cls.cppClassName], attrNames=attrNames),
             )
-        writer.write(
-            f"{_pythonModuleName(self.libraryName)}.py",
-            env.get_template("module.py").render(
-                classes=self.classes,
-                tokens=self.tokens,
-                imports=[f"from pxr import {', '.join(sorted(self._pxrModules))}", *(f"import {module}" for module in sorted(self._otherModules))],
-                hasMultipleApply=any(cls.isMultipleApply for cls in self.classes),
-                python=python,
-                attrNames=attrNames,
-                propertyNames=propertyNames,
-                propertyDocs=propertyDocs,
-            ),
-        )
-        with open(os.path.join(_TEMPLATES, _HELPER)) as f:
-            writer.write(_HELPER, f.read())
+
+        package = self.pythonPackage
+        writer.write(f"{package}/__init__.py", env.get_template("pythonInit.py").render(classes=self.classes, modules=self.pythonModules))
+        writer.write(f"{package}/tokens.py", env.get_template("pythonTokens.py").render(tokens=self.tokens))
+        with open(os.path.join(_TEMPLATES, f"{_HELPER}.py")) as f:
+            writer.write(f"{package}/{_HELPER}.py", f.read())
+        classTemplate = env.get_template("pythonClass.py")
+        for cls in self.classes:
+            props = [*(cls.attrs[name] for name in cls.attrOrder), *(cls.rels[name] for name in cls.relOrder)]
+            parent = pythonParents[cls.cppClassName]
+            typingNames, imports = self._pythonImports(cls, parent)
+            writer.write(
+                f"{package}/{self.pythonModules[cls.cppClassName]}.py",
+                classTemplate.render(
+                    cls=cls,
+                    py={
+                        "base": parent["base"],
+                        "inheritedNames": parent["inheritedNames"],
+                        "kind": cls.schemaKindEnumValue.split("::")[-1],
+                        "doc": _pythonDoc(cls.doc.replace("\n/// ", "\n"), f"The {cls.usdPrimTypeName} schema", " " * 4),
+                    },
+                    localParent=parent.get("localParent"),
+                    typingNames=typingNames,
+                    imports=imports,
+                    attrNames=attrNames[cls.cppClassName],
+                    propertyNames=[prop.name for prop in props],
+                    propertyDocs={
+                        prop.name: _pythonDoc(prop.documentation, f"The {prop.generatedSchemaPropName} property", " " * 8) for prop in props
+                    },
+                ),
+            )
 
 
 def generate(schemaPath: str, codeGenPath: str, validate: bool, quiet: bool, namespace: Optional[Sequence[str]]):

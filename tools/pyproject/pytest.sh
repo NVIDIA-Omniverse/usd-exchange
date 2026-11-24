@@ -56,7 +56,7 @@ done
 # not a build-tree leak that could mask a broken wheel binary.
 "$VENV/bin/python" tools/pyproject/check_wheel_imports.py
 
-# The Python modules of binaryless schemas must also work with OpenUSD's own usd-core wheel, without usd-exchange
+# The Python packages of binaryless schemas must also work with OpenUSD's own usd-core wheel, without usd-exchange
 if [ "$SUITE" == "schema_dev_whl" ]; then
     USD_CORE_VENV="./_build/tests/venv-usd-core"
     USD_CORE_VERSION=$("$VENV/bin/python" tools/pyproject/print_usd_version.py)

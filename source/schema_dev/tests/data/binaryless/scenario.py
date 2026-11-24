@@ -1,12 +1,15 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
+import importlib
 import json
 import os
 import sys
 
-import UsdexParity
 from pxr import Gf, Sdf, Tf, Usd, UsdGeom
+
+# the binaryless package, or the codeful build's module, whose reprs qualify their class names with its name
+UsdexParity = importlib.import_module(sys.argv[1])
 
 results = []
 
@@ -30,7 +33,7 @@ def _format(value):
             return "invalid relationship"
         return f"{value.GetName()} targets={[str(target) for target in value.GetTargets()]}"
     if isinstance(value, Usd.SchemaBase):
-        return f"{value!r} valid={bool(value)}"
+        return f"{repr(value).removeprefix(UsdexParity.__name__ + '.')} valid={bool(value)}"
     if isinstance(value, Usd.PrimDefinition):
         return f"definition {sorted(value.GetPropertyNames())}"
     if isinstance(value, Tf.Type):
