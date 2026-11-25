@@ -107,7 +107,7 @@
 
 ### Runtime Deps
 
-- Python 3.14.8, 3.13.18, 3.12.16 (default), 3.11.18, 3.10.22
+- Python 3.14.10, 3.13.18, 3.12.16 (default), 3.11.18, 3.10.22
 - usd-validation-nvidia 1.23.0 (test only)
 
 ### Dev Tools
