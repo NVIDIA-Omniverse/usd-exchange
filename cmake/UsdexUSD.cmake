@@ -715,6 +715,31 @@ function(usdex_get_usd_runtime targets_var)
     endif()
 endfunction()
 
+# What a Python-enabled OpenUSD's public headers require at link time of whatever compiles against them, appended to
+# `target` with `scope` (PRIVATE for a target, INTERFACE for usdex_usd_headers). Every source file including them
+# references OpenUSD's Python library (a pxr_boost::python converter registration), even code calling no OpenUSD API.
+# Executables also link libpython: under USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP that library leaves Python to the host process,
+# and as the executable rarely calls libpython itself, a linker that drops unreferenced libraries (--as-needed, ld64's
+# -dead_strip_dylibs) must be told to keep it. Requires Python3::Python, so call usdex_find_python() first.
+function(_usdex_link_usd_python target scope)
+    # monolithic builds embed the bindings in usd_ms, so there is no separate library to link there
+    if(USDEX_USD_MONOLITHIC)
+        target_link_libraries(${target} ${scope} usdex::usd::usd_ms)
+    elseif(TARGET usdex::usd::python)
+        target_link_libraries(${target} ${scope} usdex::usd::python)
+    endif()
+    set(_exe "$<STREQUAL:$<TARGET_PROPERTY:TYPE>,EXECUTABLE>")
+    target_link_libraries(${target} ${scope} "$<${_exe}:Python3::Python>")
+    get_target_property(_python_type Python3::Python TYPE)
+    if(USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP AND NOT _python_type STREQUAL "STATIC_LIBRARY")
+        if(APPLE)
+            target_link_options(${target} ${scope} "$<${_exe}:LINKER:-needed_library,$<TARGET_FILE:Python3::Python>>")
+        elseif(NOT WIN32 AND NOT EMSCRIPTEN)
+            target_link_options(${target} ${scope} "$<${_exe}:LINKER:--push-state,--no-as-needed,$<TARGET_FILE:Python3::Python>,--pop-state>")
+        endif()
+    endif()
+endfunction()
+
 # Link the named OpenUSD libraries into `target` (handles `usd_`-prefixed and unprefixed names). Monolithic
 # builds ignore the names and link the single usd_ms. A Python-enabled OpenUSD additionally requires the Python
 # development files; USDEX_PYTHON_ROOT lets consumers point the helper at that runtime. When targeting WebAssembly every
@@ -767,10 +792,7 @@ function(usdex_target_link_usd target)
         endif()
         usdex_find_python("${_usdex_python_version}")
 
-        # monolithic builds embed the bindings in usd_ms, so there is no separate library to link there
-        if(TARGET usdex::usd::python)
-            target_link_libraries(${target} PRIVATE usdex::usd::python)
-        endif()
+        _usdex_link_usd_python(${target} PRIVATE)
 
         # an extension module resolves libpython from the interpreter that loads it and must not link its own. With
         # USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP (the counterpart of OpenUSD's PXR_PY_UNDEFINED_DYNAMIC_LOOKUP) shared
@@ -780,19 +802,9 @@ function(usdex_target_link_usd target)
         if(_usdex_target_type STREQUAL "MODULE_LIBRARY"
             OR (USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP AND NOT _usdex_target_type STREQUAL "EXECUTABLE"))
             target_link_libraries(${target} PRIVATE Python3::Module)
-        else()
+        elseif(NOT _usdex_target_type STREQUAL "EXECUTABLE")
+            # executables get libpython from _usdex_link_usd_python() above
             target_link_libraries(${target} PRIVATE Python3::Python)
-            # then the executable is the only binary that loads libpython, but it rarely calls libpython itself, so a
-            # linker that drops unreferenced libraries (--as-needed, ld64's -dead_strip_dylibs) must be told to keep it
-            get_target_property(_usdex_python_type Python3::Python TYPE)
-            if(USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP AND _usdex_target_type STREQUAL "EXECUTABLE"
-                AND NOT _usdex_python_type STREQUAL "STATIC_LIBRARY")
-                if(APPLE)
-                    target_link_options(${target} PRIVATE "LINKER:-needed_library,$<TARGET_FILE:Python3::Python>")
-                elseif(NOT WIN32 AND NOT EMSCRIPTEN)
-                    target_link_options(${target} PRIVATE "LINKER:--push-state,--no-as-needed,$<TARGET_FILE:Python3::Python>,--pop-state")
-                endif()
-            endif()
         endif()
     endif()
 endfunction()

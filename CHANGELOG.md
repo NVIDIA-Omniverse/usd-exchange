@@ -89,7 +89,10 @@
 
 - Fixed building from source on macOS x86_64, where Clang rejects `-fstack-clash-protection` as an unused argument
 - Fixed a `-Wdangling-reference` warning when building from source with GCC 15
-- Fixed executables that call `usdex_target_link_usd()` failing to load OpenUSD's Python library when `USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP` is on and the linker drops unreferenced libraries (e.g. `-Wl,--as-needed`)
+- Fixed linking against `usdex::core` or `usdex::rtx` with a Python-enabled OpenUSD without also calling `usdex_target_link_usd()`
+  - The OpenUSD headers reference OpenUSD's Python library from every source file that includes them, which failed with an undefined `pxr_boost::python::converter::registry::lookup`
+  - `usdex::core` & `usdex::rtx` now link that library, and executables also link the Python runtime library
+- Fixed executables failing to load OpenUSD's Python library when `USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP` is on and the linker drops unreferenced libraries (e.g. `-Wl,--as-needed`)
 - Fixed `-Wsign-conversion` & `-Wunused-but-set-variable` errors when building from source with Clang
 - Fixed compiling against the public headers with Clang when OpenUSD's `PXR_NS` is `pxr`
 - Fixed building from source with CMake on macOS. macOS is still not an officially supported platform, and no macOS packages or wheels are published
