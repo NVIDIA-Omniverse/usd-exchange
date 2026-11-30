@@ -24,11 +24,11 @@ python_ver = "3.12"
 
 # python runtime package resolved from python_ver; py 0 (usd-minimal, no bindings) tracks the default python
 "token:python_ver==3.10".python_pkg = "3.10.22+nv1"
-"token:python_ver==3.11".python_pkg = "3.11.18+nv1"
-"token:python_ver==3.12".python_pkg = "3.12.16+nv1"
-"token:python_ver==3.13".python_pkg = "3.13.18+nv1"
-"token:python_ver==3.14".python_pkg = "3.14.8+nv1"
-"token:python_ver==0".python_pkg = "3.12.16+nv1"
+"token:python_ver==3.11".python_pkg = "3.11.18+nv2"
+"token:python_ver==3.12".python_pkg = "3.12.16+nv2"
+"token:python_ver==3.13".python_pkg = "3.13.18+nv2"
+"token:python_ver==3.14".python_pkg = "3.14.10+nv2"
+"token:python_ver==0".python_pkg = "3.12.16+nv2"
 
 # extra PyPI index for uv installs; empty = PyPI only.
 uv_extra_index_url = ""
