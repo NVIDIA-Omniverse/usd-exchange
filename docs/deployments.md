@@ -277,6 +277,17 @@ The runtime covers OpenUSD, oneTBB, and MaterialX. The optional dependencies of 
 
 If you encounter missing file errors, it likely indicates a difference between your USD distro file layout and the ones NVIDIA produces internally — ``USDEX_USD_ROOT`` must contain ``include/`` (with ``pxr/``) and ``lib/``. Inspect the two folder structures and try to align them.
 
+#### Packaging the SDK for a distribution
+
+By default the SDK finds OpenUSD's libraries by file, because the OpenUSD builds NVIDIA ships include a `pxrConfig.cmake` whose dependencies are not themselves CMake packages. A distribution that ships a complete OpenUSD CMake package, along with every package it depends on (such as conda-forge), can set `-DUSDEX_USD_USE_PXR_CONFIG=ON` instead. The SDK then finds `pxrConfig.cmake` under `USDEX_USD_ROOT` and links through OpenUSD's exported targets, so any usage requirements those targets carry, such as the distribution's own Python linkage, reach both the SDK and its consumers. Each `usdex::usd::<library>` target wraps OpenUSD's target of the same name, and MaterialX comes from its own package, so the `usdex::materialx::<library>` targets aren't created. The installed SDK package records the choice, so `find_package(usdex)` finds OpenUSD the same way.
+
+These options control what the build installs and how strictly it compiles. Each one defaults to the complete runtime tree that NVIDIA ships:
+
+- `USDEX_WARNINGS_AS_ERRORS` (`ON`) treats compiler warnings as errors in the SDK's own sources. Distributions that build with newer compilers than the SDK is tested with can turn it off, and the warnings are still reported.
+- `USDEX_INSTALL_DEV_TOOLS` (`ON`) installs the `dev/tools` that [`install_usdex`](./devtools.md#install_usdex) runs from. They are not part of the `find_package(usdex)` package.
+- `USDEX_INSTALL_TESTS` (`ON`) installs `test_usdex_core` to `bin/` when `USDEX_BUILD_TESTS` is `ON`. The suite is registered with CTest either way, so `ctest --test-dir build` runs it from the build tree before installing.
+- `USDEX_INSTALL_SCHEMA_DEV_LAUNCHER` (`ON`) installs the `usdexGenSchema` launcher to `bin/` alongside the Python bindings. The launcher sets the Python and library search paths itself. A distribution whose interpreter already finds the `usdex` modules can turn it off and generate its own entry point for `usdex.schema_dev._GenSchema:main`, as the wheel does.
+
 ```{eval-rst}
 .. note::
   NVIDIA developers building the internal flavor matrix (or source-linking a local USD via ``repo source link``) should use the ``repo build`` workflow described in `CONTRIBUTING.md <https://github.com/NVIDIA-Omniverse/usd-exchange/blob/main/CONTRIBUTING.md#building>`_ instead.

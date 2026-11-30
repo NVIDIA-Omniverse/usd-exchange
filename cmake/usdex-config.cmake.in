@@ -2,11 +2,15 @@
 
 # OpenUSD Exchange SDK CMake package config. Provides imported targets `usdex::core` / `usdex::rtx`,
 # plus usdex_target_link_usd() + the usdex_usd_headers target for consumers that call OpenUSD directly. Make USD
-# discoverable via USDEX_USD_ROOT or CMAKE_PREFIX_PATH (we don't depend on pxrConfig.cmake).
+# discoverable via USDEX_USD_ROOT or CMAKE_PREFIX_PATH. OpenUSD's own pxrConfig.cmake is only used when this package
+# was built with USDEX_USD_USE_PXR_CONFIG, or the consumer sets it.
 
 # what this package was built against, for consumers to inspect
 set(USDEX_PACKAGE_WITH_PYTHON @USDEX_WITH_PYTHON_INT@)
 set(USDEX_PACKAGE_PYTHON_VERSION "@USDEX_PACKAGE_PYTHON_VERSION@")
+if(NOT DEFINED USDEX_USD_USE_PXR_CONFIG)
+    set(USDEX_USD_USE_PXR_CONFIG @USDEX_USD_USE_PXR_CONFIG@)
+endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/usdex-targets.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/UsdexCompilerConfig.cmake")

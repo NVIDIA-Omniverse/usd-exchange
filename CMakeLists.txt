@@ -40,6 +40,13 @@ set(USDEX_INSTALL_PYTHONDIR "" CACHE STRING "Install location for the usdex Pyth
 # OFF by default so a build doesn't require the test-only cxxopts + doctest headers.
 option(USDEX_BUILD_TESTS "Build the OpenUSD Exchange SDK C++ tests (requires cxxopts + doctest)" OFF)
 
+# Packaging controls. The defaults produce the complete NVIDIA runtime tree; distributions that supply their own
+# runtime dependencies, compilers, and launchers can turn these off.
+option(USDEX_WARNINGS_AS_ERRORS "Treat compiler warnings as errors when building the OpenUSD Exchange SDK" ON)
+option(USDEX_INSTALL_TESTS "Install the C++ test executable when USDEX_BUILD_TESTS is ON" ON)
+option(USDEX_INSTALL_DEV_TOOLS "Install the dev/tools used to run install_usdex" ON)
+option(USDEX_INSTALL_SCHEMA_DEV_LAUNCHER "Install the usdexGenSchema launcher with the Python bindings" ON)
+
 # ---------------------------------------------------------------------------- generated headers (Version.h / Feature.h / version.rc)
 # These are #included by the C++ sources (and the Windows VERSIONINFO resource). It is recommended to provide an
 # exact -DUSDEX_VERSION_STRING / -DUSDEX_BUILD_STRING (with build number + git sha) for local builds; If none is provided, it will be
@@ -107,9 +114,11 @@ set(_msvc "$<CXX_COMPILER_ID:MSVC>")
 set(_release "$<CONFIG:Release>")
 set(_debug "$<CONFIG:Debug>")
 set(_x86_64 "$<STREQUAL:${CMAKE_SYSTEM_PROCESSOR},x86_64>")
+set(_werror "$<BOOL:${USDEX_WARNINGS_AS_ERRORS}>")
 target_compile_options(usdex_sdk_build_options INTERFACE
     # Clang's -Wconversion includes -Wsign-conversion but GCC's does not for C++, so name it for GCC builds too
-    "$<${_gnu}:-fdiagnostics-color;-Wall;-Wextra;-Wvla;-Wshadow;-Wundef;-Wconversion;-Wsign-conversion;-Werror;-fstack-protector-strong>"
+    "$<${_gnu}:-fdiagnostics-color;-Wall;-Wextra;-Wvla;-Wshadow;-Wundef;-Wconversion;-Wsign-conversion;-fstack-protector-strong>"
+    "$<$<AND:${_gnu},${_werror}>:-Werror>"
     "$<${_gnu}:-fvisibility=hidden>"
     # Apple's arm64 libc++ compares a hidden type's RTTI by address against a default-visibility copy, so the hidden copy
     # of an OpenUSD type made here (e.g. the SdfSpecifier inside a VtValue) never matches the one in OpenUSD, which builds
@@ -117,8 +126,10 @@ target_compile_options(usdex_sdk_build_options INTERFACE
     # Keep types (and so their RTTI) at default visibility while functions stay hidden. The flag is cc1-only, hence -Xclang.
     "$<$<AND:$<CXX_COMPILER_ID:AppleClang,Clang>,$<PLATFORM_ID:Darwin>>:SHELL:-Xclang -ftype-visibility=default>"
     "$<$<AND:${_gnu},${_debug}>:-g>"
-    "$<$<AND:${_gnu},${_x86_64}>:-fstack-clash-protection>"
-    "$<${_msvc}:/W4;/Zi;/WX;/MP;/guard:cf>"
+    # Clang implements stack clash protection for ELF targets only, and rejects the flag as unused when targeting Mach-O
+    "$<$<AND:${_gnu},${_x86_64},$<NOT:$<PLATFORM_ID:Darwin>>>:-fstack-clash-protection>"
+    "$<${_msvc}:/W4;/Zi;/MP;/guard:cf>"
+    "$<$<AND:${_msvc},${_werror}>:/WX>"
 )
 if(APPLE)
     # ld64 has no RELRO/BIND_NOW, -O1 or --gc-sections, and -s is obsolete; -dead_strip is its section GC
@@ -215,29 +226,32 @@ if(USDEX_BUILD_PYTHON_BINDINGS)
     file(GLOB USDEX_SCHEMA_DEV_PY CONFIGURE_DEPENDS source/schema_dev/python/*.py)
     install(FILES ${USDEX_SCHEMA_DEV_PY} DESTINATION ${USDEX_INSTALL_PYTHONDIR}/usdex/schema_dev)
 
-    # the usdexGenSchema launcher for native runtimes; the wheel generates its own from [project.scripts]
+    # the usdexGenSchema launcher for native runtimes; the wheel generates its own from [project.scripts], as can any
+    # distribution that puts the python modules on its interpreter's path (usdex.schema_dev._GenSchema:main)
     # `cmake --install --prefix` can relocate the install, so relative dirs are resolved from the launcher at runtime
-    function(_usdex_launcher_path out root dir)
-        if(IS_ABSOLUTE "${dir}")
-            set(${out} "${dir}" PARENT_SCOPE)
+    if(USDEX_INSTALL_SCHEMA_DEV_LAUNCHER)
+        function(_usdex_launcher_path out root dir)
+            if(IS_ABSOLUTE "${dir}")
+                set(${out} "${dir}" PARENT_SCOPE)
+            else()
+                file(RELATIVE_PATH _relative "/${CMAKE_INSTALL_BINDIR}" "/${dir}")
+                set(${out} "${root}${_relative}" PARENT_SCOPE)
+            endif()
+        endfunction()
+        if(WIN32)
+            _usdex_launcher_path(USDEX_LAUNCHER_PYTHONDIR "%~dp0" "${USDEX_INSTALL_PYTHONDIR}")
+            _usdex_launcher_path(USDEX_LAUNCHER_LIBDIR "%~dp0" "${CMAKE_INSTALL_BINDIR}")
+            set(_usdex_launcher "usdexGenSchema.cmd")
         else()
-            file(RELATIVE_PATH _relative "/${CMAKE_INSTALL_BINDIR}" "/${dir}")
-            set(${out} "${root}${_relative}" PARENT_SCOPE)
+            _usdex_launcher_path(USDEX_LAUNCHER_PYTHONDIR "\${bin}/" "${USDEX_INSTALL_PYTHONDIR}")
+            _usdex_launcher_path(USDEX_LAUNCHER_LIBDIR "\${bin}/" "${CMAKE_INSTALL_LIBDIR}")
+            # pinned like OpenUSD's own launchers, as the pxr bindings only load in the python they were built for
+            set(USDEX_LAUNCHER_PYTHON "python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}")
+            set(_usdex_launcher "usdexGenSchema")
         endif()
-    endfunction()
-    if(WIN32)
-        _usdex_launcher_path(USDEX_LAUNCHER_PYTHONDIR "%~dp0" "${USDEX_INSTALL_PYTHONDIR}")
-        _usdex_launcher_path(USDEX_LAUNCHER_LIBDIR "%~dp0" "${CMAKE_INSTALL_BINDIR}")
-        set(_usdex_launcher "usdexGenSchema.cmd")
-    else()
-        _usdex_launcher_path(USDEX_LAUNCHER_PYTHONDIR "\${bin}/" "${USDEX_INSTALL_PYTHONDIR}")
-        _usdex_launcher_path(USDEX_LAUNCHER_LIBDIR "\${bin}/" "${CMAKE_INSTALL_LIBDIR}")
-        # pinned like OpenUSD's own launchers, as the pxr bindings only load in the python they were built for
-        set(USDEX_LAUNCHER_PYTHON "python${Python3_VERSION_MAJOR}.${Python3_VERSION_MINOR}")
-        set(_usdex_launcher "usdexGenSchema")
+        configure_file("source/schema_dev/bin/${_usdex_launcher}.in" "${CMAKE_CURRENT_BINARY_DIR}/${_usdex_launcher}" @ONLY)
+        install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/${_usdex_launcher}" DESTINATION ${CMAKE_INSTALL_BINDIR})
     endif()
-    configure_file("source/schema_dev/bin/${_usdex_launcher}.in" "${CMAKE_CURRENT_BINARY_DIR}/${_usdex_launcher}" @ONLY)
-    install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/${_usdex_launcher}" DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
 # ---------------------------------------------------------------------------- test_usdex_core (doctest)
@@ -266,6 +280,38 @@ if(USDEX_BUILD_TESTS)
             "SHELL:-sPTHREAD_POOL_SIZE=8"
             "SHELL:-sEXIT_RUNTIME=1"
         )
+    endif()
+
+    # ctest runs the suite from the build tree, where the install rpath can't find the SDK libraries; the build
+    # rpath does, and install replaces it. The libraries keep their install rpath, so the runtime they load
+    # without linking it directly is put on the loader path.
+    set_target_properties(test_usdex_core PROPERTIES BUILD_WITH_INSTALL_RPATH OFF)
+    enable_testing()
+    add_test(NAME test_usdex_core COMMAND test_usdex_core)
+    if(NOT EMSCRIPTEN AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22)
+        if(WIN32)
+            set(_usdex_loader_path PATH)
+        elseif(APPLE)
+            set(_usdex_loader_path DYLD_LIBRARY_PATH)
+        else()
+            set(_usdex_loader_path LD_LIBRARY_PATH)
+        endif()
+        usdex_get_usd_runtime(_usdex_test_runtime)
+        set(_usdex_test_dirs)
+        foreach(_target IN LISTS _usdex_test_runtime)
+            get_target_property(_type ${_target} TYPE)
+            if(NOT _type STREQUAL "INTERFACE_LIBRARY")
+                get_target_property(_location ${_target} LOCATION)
+                get_filename_component(_dir "${_location}" DIRECTORY)
+                list(APPEND _usdex_test_dirs "${_dir}")
+            endif()
+        endforeach()
+        list(REMOVE_DUPLICATES _usdex_test_dirs)
+        set(_usdex_test_env "${_usdex_loader_path}=path_list_prepend:$<TARGET_FILE_DIR:usdex_core>")
+        foreach(_dir IN LISTS _usdex_test_dirs)
+            list(APPEND _usdex_test_env "${_usdex_loader_path}=path_list_append:${_dir}")
+        endforeach()
+        set_tests_properties(test_usdex_core PROPERTIES ENVIRONMENT_MODIFICATION "${_usdex_test_env}")
     endif()
 endif()
 
@@ -331,14 +377,16 @@ install(FILES cmake/usd-exchange-config.cmake DESTINATION ${USDEX_INSTALL_COMPAT
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/usdex-config-version.cmake"
     DESTINATION ${USDEX_INSTALL_COMPAT_CMAKEDIR} RENAME usd-exchange-config-version.cmake)
 # dev/ tooling consumers use to run install_usdex (not part of the find_package contract)
-install(
-    DIRECTORY tools/repoman tools/vscode tools/packman
-    DESTINATION dev/tools
-    PATTERN "__pycache__" EXCLUDE
-    PATTERN "*.pyc" EXCLUDE
-)
-install(FILES "${CMAKE_BINARY_DIR}/config.packman.xml" DESTINATION dev/tools/packman)
-if(TARGET test_usdex_core)
+if(USDEX_INSTALL_DEV_TOOLS)
+    install(
+        DIRECTORY tools/repoman tools/vscode tools/packman
+        DESTINATION dev/tools
+        PATTERN "__pycache__" EXCLUDE
+        PATTERN "*.pyc" EXCLUDE
+    )
+    install(FILES "${CMAKE_BINARY_DIR}/config.packman.xml" DESTINATION dev/tools/packman)
+endif()
+if(TARGET test_usdex_core AND USDEX_INSTALL_TESTS)
     install(TARGETS test_usdex_core RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     if(EMSCRIPTEN)
         # the .js launcher loads its module from beside itself
