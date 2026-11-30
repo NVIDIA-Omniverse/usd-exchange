@@ -987,7 +987,8 @@ std::optional<float> readPbrChannelScalar(UsdShadeInput& surfaceInput, const TfT
     // Older networks connect this input straight to an ND_tiledimage_float reader, with no extract shader.
     // Its default already holds the scalar, so read it from there.
     UsdShadeShader connected(sources[0].source.GetPrim());
-    const TfToken connectedName = connected.GetPrim().GetName();
+    const UsdPrim connectedPrim = connected.GetPrim();
+    const TfToken& connectedName = connectedPrim.GetName();
     const bool legacyFloatReader = isShaderType(connected, _tokens->tiledImageFloatId) &&
                                    (connectedName == _tokens->mtlxRoughnessTexName || connectedName == _tokens->mtlxMetallicTexName ||
                                     connectedName == _tokens->mtlxOpacityTexName);
