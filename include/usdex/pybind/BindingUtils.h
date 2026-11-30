@@ -34,6 +34,13 @@
 
 #include <pxr/external/boost/python.hpp>
 
+// GCC can't see that pxr_boost::python's extract<> has constructed the value in its storage once check() succeeds, so
+// -Wmaybe-uninitialized fires where the casters below copy that value out (e.g. the strings of an SdfAssetPath)
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
+
 namespace pyboost11
 {
 
@@ -152,3 +159,7 @@ public:
 } // end namespace detail
 
 } // end namespace pybind11
+
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif

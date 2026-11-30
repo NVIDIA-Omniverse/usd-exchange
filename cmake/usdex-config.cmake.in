@@ -40,6 +40,11 @@ foreach(_usdex_target usdex::core usdex::rtx)
         set_property(TARGET ${_usdex_target} PROPERTY USDEX_USAGE_REQUIREMENTS_APPLIED TRUE)
         # propagate the USD includes + compile settings so consumers only need to link usdex::core / usdex::rtx
         set_property(TARGET ${_usdex_target} APPEND PROPERTY INTERFACE_LINK_LIBRARIES usdex_usd_headers usdex_build_options)
+        # the OpenUSD headers reference OpenUSD's Python library from every source file that includes them, and
+        # executables also need libpython, even when nothing calls OpenUSD directly
+        if(USDEX_USD_WITH_PYTHON)
+            _usdex_link_usd_python(${_usdex_target} INTERFACE)
+        endif()
     endif()
 endforeach()
 unset(_usdex_target)
@@ -48,14 +53,14 @@ unset(_usdex_usage_requirements_applied)
 # usdex_usd_headers is the opposite case: UsdexUSD.cmake creates it once for the whole build, so this append is
 # guarded once for the whole build to match. That also keeps it in the scope that created the target, rather than
 # relying on CMP0079 to reach it from a directory that only found the package.
-# Python3::Module carries the include directory without libpython. The OpenUSD headers also need OpenUSD's Python
-# library linked, and executables libpython, even when nothing calls OpenUSD directly.
+# Python3::Module carries the include directory without libpython. Linking OpenUSD's libraries is left to usdex::core,
+# usdex::rtx, and usdex_target_link_usd(), so a consumer that resolves OpenUSD from its host process can use the headers
+# alone.
 if(USDEX_USD_WITH_PYTHON)
     get_property(_usdex_python_applied GLOBAL PROPERTY USDEX_USD_HEADERS_PYTHON_APPLIED)
     if(NOT _usdex_python_applied)
         set_property(GLOBAL PROPERTY USDEX_USD_HEADERS_PYTHON_APPLIED TRUE)
         target_link_libraries(usdex_usd_headers INTERFACE Python3::Module)
-        _usdex_link_usd_python(usdex_usd_headers INTERFACE)
     endif()
     unset(_usdex_python_applied)
 endif()

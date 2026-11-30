@@ -716,7 +716,7 @@ function(usdex_get_usd_runtime targets_var)
 endfunction()
 
 # What a Python-enabled OpenUSD's public headers require at link time of whatever compiles against them, appended to
-# `target` with `scope` (PRIVATE for a target, INTERFACE for usdex_usd_headers). Every source file including them
+# `target` with `scope` (PRIVATE for a target, INTERFACE for usdex::core & usdex::rtx). Every source file including them
 # references OpenUSD's Python library (a pxr_boost::python converter registration), even code calling no OpenUSD API.
 # Executables also link libpython: under USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP that library leaves Python to the host process,
 # and as the executable rarely calls libpython itself, a linker that drops unreferenced libraries (--as-needed, ld64's

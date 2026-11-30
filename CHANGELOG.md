@@ -88,7 +88,7 @@
 ### Fixes
 
 - Fixed building from source on macOS x86_64, where Clang rejects `-fstack-clash-protection` as an unused argument
-- Fixed a `-Wdangling-reference` warning when building from source with GCC 15
+- Fixed `-Wdangling-reference` & `-Wmaybe-uninitialized` warnings when building from source with GCC 15, including those the pybind11 type casters in `usdex/pybind/BindingUtils.h` raised in code that includes them
 - Fixed linking against `usdex::core` or `usdex::rtx` with a Python-enabled OpenUSD without also calling `usdex_target_link_usd()`
   - The OpenUSD headers reference OpenUSD's Python library from every source file that includes them, which failed with an undefined `pxr_boost::python::converter::registry::lookup`
   - `usdex::core` & `usdex::rtx` now link that library, and executables also link the Python runtime library
