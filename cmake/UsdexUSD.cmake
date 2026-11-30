@@ -6,8 +6,8 @@
 # Instead we add `<usd_root>/include` as a SYSTEM include and link the individual USD libraries by full path out of `<usd_root>/lib`.
 #
 # USDEX_USD_USE_PXR_CONFIG instead finds OpenUSD's own package under USDEX_USD_ROOT and links through its exported
-# targets, for distributions that do ship every package it depends on (e.g. conda-forge), whose targets may carry usage
-# requirements of their own. WebAssembly (Emscripten) always does: OpenUSD builds static archives there, and only its
+# targets, for distributions that do ship every package it depends on, whose targets may carry usage requirements of
+# their own. WebAssembly (Emscripten) always does: OpenUSD builds static archives there, and only its
 # exported targets carry what a final link needs, the `--embed-file` options that place each plugInfo.json & resource
 # in the virtual filesystem.
 #
