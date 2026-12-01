@@ -62,8 +62,9 @@
 - Added `install_usdex --install-schema-dev`, which installs `usdex.schema_dev` & a `bin/usdexGenSchema` launcher into native runtimes
   - The runtime does not include Jinja2, which must be in the python environment that runs the launcher. It stages Jinja2 in the staging dir's `target-deps/jinja2`, which `--jinja2-version` selects
 - Added the `schema_dev_whl` test suite, which runs the `usdexGenSchema` tests against the wheel with its `schema-dev` extra. The `whl` suite does not install Jinja2
-- Added experimental binaryless schemas to `usdexGenSchema`: for a codeless schema whose `GLOBAL` customData also sets `usdexGenerateBinarylessAPI = true`, it generates a Python package & C++ headers that match a codeful schema's API, without compiled code
-  - Binaryless schemas are experimental, as they are not yet proven in consumer code. Their generated API, configuration & file layout may change in future releases
+- Added experimental binaryless schemas to `usdexGenSchema`, which generates a Python package & C++ headers that match a codeful schema's API, without any compiled code
+  - Binaryless schemas are experimental in this first release. Their generated API, configuration & file layout may change in future releases.
+  - A codeless schema opts in with `usdexGenerateBinarylessAPI = true` in its `GLOBAL` customData
   - The Python package is type-annotated & depends only on OpenUSD, and the C++ headers are inline, so they require no schema library
   - The package is named for the library, or by `usdexPythonPackageName`, which can also be its full import path, and has a module for each schema class, a `tokens` module & an `__init__` that imports them all
   - Their classes, methods & headers are named as a codeful build of the schema would name them, and behave as its classes do, with a few documented exceptions in Python

@@ -16,7 +16,7 @@ OpenUSD supports two kinds of schema plugins:
 
 `usdexGenSchema` adds a third kind, which combines the two:
 
-- **Binaryless** schemas (experimental) are codeless schemas with a codeful API. Alongside the codeless plugin, `usdexGenSchema` generates a pure-Python package and inline C++ headers with the classes a codeful build would have, so there's no library to compile. See [Binaryless Schemas](#binaryless-schemas).
+- **Binaryless** schemas (experimental) provide the same codeless schema plugin, along with a generated pure-Python package and inline C++ headers that match a codeful schema's API, without any compiled code, so there's no library to compile. See [Binaryless Schemas](#binaryless-schemas).
 
 We recommend codeless schemas, with or without a binaryless API, for most data exchange workflows:
 
@@ -298,8 +298,8 @@ Keep `usd-exchange[schema-dev]` in your development dependencies only. The appli
 
 ## Binaryless Schemas
 
-```{warning}
-Binaryless schemas are experimental. They are new in this release and not yet proven in consumer code, so their generated API, the customData that configures them, and the layout of their generated files may change in future releases.
+```{note}
+Binaryless schemas are experimental in this release. Their generated API, the customData that configures them, and the layout of their generated files may change in future releases.
 ```
 
 A binaryless schema extends a codeless schema with a codeful API, without introducing any compiled library dependencies. Its plugin is the same `plugInfo.json` and `generatedSchema.usda` as any codeless schema, on top of which `usdexGenSchema` also generates:
