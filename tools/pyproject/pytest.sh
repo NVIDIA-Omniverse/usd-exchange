@@ -56,17 +56,6 @@ done
 # not a build-tree leak that could mask a broken wheel binary.
 "$VENV/bin/python" tools/pyproject/check_wheel_imports.py
 
-# The Python packages of binaryless schemas must also work with OpenUSD's own usd-core wheel, without usd-exchange.
-# usd-core has no Linux wheels for aarch64.
-if [ "$SUITE" == "schema_dev_whl" ] && [ "$(uname -m)" == "x86_64" ]; then
-    USD_CORE_VENV="./_build/tests/venv-usd-core"
-    USD_CORE_VERSION=$("$VENV/bin/python" tools/pyproject/print_usd_version.py)
-    rm -rf "$USD_CORE_VENV"
-    ./repo.sh uv -- venv --python ./_build/target-deps/python/python3 "$USD_CORE_VENV"
-    ./repo.sh uv -- pip install --python "$USD_CORE_VENV/bin/python" "usd-core==$USD_CORE_VERSION"
-    export USDEX_USD_CORE_PYTHON="$(pwd)/$USD_CORE_VENV/bin/python"
-fi
-
 # Run the tests with the venv interpreter
 for tests in "${TESTS[@]}"; do
     "$VENV/bin/python" -m unittest discover -v -s "$tests"

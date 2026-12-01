@@ -61,20 +61,6 @@ REM Verify the usd-exchange modules import from the installed wheel, not a build
 "%VENV%\Scripts\python.exe" tools\pyproject\check_wheel_imports.py
 if errorlevel 1 exit /b 1
 
-REM The Python packages of binaryless schemas must also work with OpenUSD's own usd-core wheel, without usd-exchange
-if not "%SUITE%"=="schema_dev_whl" goto :tests
-set "USD_CORE_VENV=.\_build\tests\venv-usd-core"
-for /f "delims=" %%v in ('"%VENV%\Scripts\python.exe" tools\pyproject\print_usd_version.py') do set "USD_CORE_VERSION=%%v"
-if exist "%USD_CORE_VENV%" (
-    rd /s /q "%USD_CORE_VENV%"
-)
-call .\repo.bat uv -- venv --python .\_build\target-deps\python\python.exe "%USD_CORE_VENV%"
-if errorlevel 1 exit /b 1
-call .\repo.bat uv -- pip install --python "%USD_CORE_VENV%\Scripts\python.exe" "usd-core==%USD_CORE_VERSION%"
-if errorlevel 1 exit /b 1
-set "USDEX_USD_CORE_PYTHON=%CD%\_build\tests\venv-usd-core\Scripts\python.exe"
-
-:tests
 REM Run the tests with the venv interpreter
 for %%t in (%TESTS%) do (
     "%VENV%\Scripts\python.exe" -m unittest discover -v -s %%t

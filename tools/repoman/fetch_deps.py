@@ -3,7 +3,8 @@
 
 """Fetch the packman dependencies configured under [repo_fetch_deps].
 
-Shared tool for pulling packman dependency files with the platform/abi/config tokens resolved.
+Shared tool for pulling packman dependency files with the platform/abi/config tokens resolved, & staging the PyPI packages that the
+build itself runs.
 """
 
 import argparse
@@ -38,7 +39,27 @@ def fetch_dependencies(config: Dict, build_config: str) -> Dict:
             continue
         result = packmanapi.pull(path, platform=tokens["platform"], tokens=tokens, return_extra_info=True)
         pulled.update(result)
+    stage_host_python_packages(config)
     return pulled
+
+
+def stage_host_python_packages(config: Dict):
+    """Install Jinja2 into _build/host-deps/jinja2, as the build generates the parity test schema with usdexGenSchema while configuring.
+
+    It is a tool of the build, rather than a dependency of what it builds, so it is not in the packman dependencies it returns, which the
+    all-deps manifest lists. usd-minimal has no Python to generate with.
+    """
+    if omni.repo.man.resolve_tokens("${python_ver}") == "0":
+        return
+    root = omni.repo.man.resolve_tokens("$root")
+    python = f"{root}/_build/target-deps/python/python{omni.repo.man.resolve_tokens('${exe_ext}')}"
+    version = config["repo_install_usdex"]["jinja2_version"]
+    extraIndex = omni.repo.man.resolve_tokens("${uv_extra_index_url}")
+    uvInstall = [str(omni.repo.man.get_uv()), "pip", "install", "--no-config", f"--python={python}", f"--target={root}/_build/host-deps/jinja2"]
+    if extraIndex and not extraIndex.startswith("${"):
+        uvInstall += ["--extra-index-url", extraIndex]
+    uvInstall.append(f"jinja2=={version}")
+    omni.repo.man.run_process(uvInstall, exit_on_error=True)
 
 
 def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:

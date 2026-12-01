@@ -136,25 +136,6 @@ def __acquireUSDEX(installDir, useExistingBuild, targetDepsDir, repoVersionFile,
         raise omni.repo.man.exceptions.ConfigurationError(f"Unable to download {packageName}, version {packageVersion}")
 
 
-def stage_jinja2(pythonExecutable: str, jinja2_path: str, jinja2_version: str, uv_extra_index_url: str):
-    """Install Jinja2, which usdexGenSchema requires, into a directory to add to the python path of the environment that runs it"""
-    extraIndex = uv_extra_index_url if (uv_extra_index_url and not uv_extra_index_url.startswith("${")) else None
-    source = f"PyPI or {extraIndex}" if extraIndex else "PyPI"
-    print(f"Install jinja2=={jinja2_version} from {source} to {jinja2_path}")
-    uvInstall = [
-        str(omni.repo.man.get_uv()),
-        "pip",
-        "install",
-        "--no-config",
-        f"--python={pythonExecutable}",
-        f"--target={jinja2_path}",
-    ]
-    if extraIndex:
-        uvInstall += ["--extra-index-url", extraIndex]
-    uvInstall.append(f"jinja2=={jinja2_version}")
-    omni.repo.man.run_process(uvInstall, exit_on_error=True)
-
-
 def __computeUsdMidfix(usd_root: str):
     # try to find out what the USD prefix is by looking for a known non-monolithic USD library name with a longer name
     usd_libraries = [f for f in os.listdir(os.path.join(usd_root, "lib")) if re.match(r".*usdGeom.*", f)]
@@ -314,7 +295,22 @@ def __install(
     # so it can be added to the python path of the environment that runs usdexGenSchema.
     jinja2_path = f"{targetDepsDir}/jinja2"
     if installSchemaDevModules and python_ver != "0":
-        stage_jinja2(os.path.join(python_path, "python" + mapping["exe_ext"]), jinja2_path, jinja2_version, uv_extra_index_url)
+        pythonExecutable = os.path.join(python_path, "python" + mapping["exe_ext"])
+        extraIndex = uv_extra_index_url if (uv_extra_index_url and not uv_extra_index_url.startswith("${")) else None
+        source = f"PyPI or {extraIndex}" if extraIndex else "PyPI"
+        print(f"Install jinja2=={jinja2_version} from {source} to {jinja2_path}")
+        uvInstall = [
+            str(omni.repo.man.get_uv()),
+            "pip",
+            "install",
+            "--no-config",
+            f"--python={pythonExecutable}",
+            f"--target={jinja2_path}",
+        ]
+        if extraIndex:
+            uvInstall += ["--extra-index-url", extraIndex]
+        uvInstall.append(f"jinja2=={jinja2_version}")
+        omni.repo.man.run_process(uvInstall, exit_on_error=True)
 
     runtimeInstallDir = "${install_dir}/bin" if os.name == "nt" else "${install_dir}/lib"
     libInstallDir = runtimeInstallDir

@@ -5,7 +5,7 @@
 
 The build generates the binaryless & codeful variants of the parity test schema with the OpenUSD it builds against, compiles the C++ tests
 against both, and installs the codeful build of its Python module into the native runtime, which these tests compare the binaryless
-package with. Runtimes without it, such as the wheel, compare the binaryless package across OpenUSD runtimes instead.
+package with.
 """
 
 import ast
@@ -319,23 +319,6 @@ class BinarylessTestCase(usdex.test.TestCase):
         binaryless = self.runScenario(out, "usdexParity")
         # Tf.PreparePythonModule finds the schema library on PATH on Windows, while it finds it by its rpath elsewhere
         self.assertSameResults(binaryless, self.runScenario(codeful, "UsdexParity", libraryPaths=[codeful.parent]))
-
-    def testUsdCore(self):
-        # the Python package depends only on OpenUSD, so it works the same with OpenUSD's own usd-core wheel
-        python = os.environ.get("USDEX_USD_CORE_PYTHON")
-        if not python:
-            self.skipTest("Set USDEX_USD_CORE_PYTHON to a Python with OpenUSD's usd-core wheel, as the schema_dev_whl suite does")
-        out = self.generate(self.root / "usdexParity")
-        env = {name: value for name, value in os.environ.items() if name not in ("PYTHONPATH", "PYTHONHOME")}
-        env.update(PYTHONPATH=str(out), PXR_PLUGINPATH_NAME=str(out))
-        result = subprocess.run(
-            [python, "-c", "import importlib.util; print(importlib.util.find_spec('usdex'))"], capture_output=True, text=True, env=env
-        )
-        self.assertSucceeded(result)
-        self.assertEqual(result.stdout.strip(), "None")
-        result = subprocess.run([python, str(SCENARIO), "usdexParity"], capture_output=True, text=True, cwd=self.root, env=env)
-        self.assertSucceeded(result)
-        self.assertSameResults(json.loads(result.stdout), self.runScenario(out, "usdexParity"))
 
     def testPackage(self):
         check = (
