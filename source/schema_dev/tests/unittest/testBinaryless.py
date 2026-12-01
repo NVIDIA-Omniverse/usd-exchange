@@ -146,6 +146,37 @@ class BinarylessTestCase(usdex.test.TestCase):
         out = self.generate(self.root / "usdexParity")
         self.assertEqual(generatedFiles(out), BINARYLESS_FILES | STOCK_FILES)
 
+    def testNoLicenseHeader(self):
+        # the generated files are the schema's, so they carry no copyright or license of the SDK's own
+        out = self.generate(self.root / "usdexParity")
+        for name in BINARYLESS_FILES:
+            with self.subTest(name):
+                text = (out / name).read_text()
+                for word in ("Copyright", "SPDX", "License", "NVIDIA"):
+                    self.assertNotIn(word, text)
+
+    def testLicenseHeader(self):
+        header = (
+            "SPDX-FileCopyrightText: Copyright (c) 2026 Example Robotics Inc. All rights reserved.\n\nSPDX-License-Identifier: LicenseRef-Proprietary"
+        )
+        schema = SCHEMA.read_text().replace(
+            "bool skipCodeGeneration = true", f'bool skipCodeGeneration = true\n        string usdexLicenseHeader = """{header}\n"""'
+        )
+        schemaPath = self.writeSchema(schema)
+        out = self.generate(self.root / "usdexParity", schemaPath)
+        for name in BINARYLESS_FILES:
+            with self.subTest(name):
+                comment = "//" if name.endswith(".h") else "#"
+                expected = f"{comment} SPDX-FileCopyrightText: Copyright (c) 2026 Example Robotics Inc. All rights reserved.\n{comment}\n"
+                expected += f"{comment} SPDX-License-Identifier: LicenseRef-Proprietary\n"
+                self.assertTrue((out / name).read_text().startswith(expected), (out / name).read_text()[:300])
+                self.assertEqual((out / name).read_text().count("Example Robotics"), 1)
+        self.assertSucceeded(self.usdexGenSchema("--validate", schemaPath, out))
+
+        # the header is part of the generated files, which a different one makes outdated
+        changed = self.writeSchema(schema.replace("Example Robotics Inc.", "Other Robotics Inc."), "changed.usda")
+        self.assertFailed(self.usdexGenSchema("--validate", changed, out), "validation failed, diffs found")
+
     def testValidate(self):
         out = self.generate(self.root / "usdexParity")
         self.assertSucceeded(self.usdexGenSchema("--validate", SCHEMA, out))

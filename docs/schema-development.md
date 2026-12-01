@@ -381,6 +381,13 @@ usdexGenSchema exampleSchema/schema.usda build/exampleSchema
 
 Next to `plugInfo.json` and `generatedSchema.usda`, this writes `tokens.h`, `sensorAPI.h`, and `sensorRig.h`, and the Python package in `build/exampleSchema/example`. The package is named for the library by default. To name it something else, set `usdexPythonPackageName` in the `GLOBAL` customData, either to the package's name or to its full import path, e.g. `my_schemas._schema`, whose last component names the directory.
 
+The generated files carry no copyright or license notice, as they are your schema's. To give them yours, set `usdexLicenseHeader` in the `GLOBAL` customData. `usdexGenSchema` writes its lines at the top of every header and Python file it generates, as comments:
+
+```usda
+string usdexLicenseHeader = """SPDX-FileCopyrightText: Copyright (c) 2026 Example Corporation. All rights reserved.
+SPDX-License-Identifier: Apache-2.0"""
+```
+
 Use `usdexGenSchema --validate` to spot-check all of these files.
 
 ### Using a Binaryless Schema
