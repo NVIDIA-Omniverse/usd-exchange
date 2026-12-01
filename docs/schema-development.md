@@ -307,7 +307,7 @@ A binaryless schema extends a codeless schema with a codeful API, without introd
 - **A Python package** with a class for each schema and a `Tokens` class, all with type annotations for code completion and type checking. It can be imported like any pure python module. It includes a file per schema class, a `tokens.py`, and a private `_utils.py` with the code the classes share. It only depends on OpenUSD's Python modules, so it works with the `usd-exchange` or `usd-core` wheels, or any other python-enabled OpenUSD runtime.
 - **Inline C++ headers**, one per schema class plus a `tokens.h`, named and structured like a codeful schema, but without any compiled object code. Your application compiles them against its own OpenUSD and links only the OpenUSD libraries it already uses. There's no schema library to build or ship.
 
-The C++ classes have the same names, methods, and base classes as a codeful build of the same schema, so C++ code can switch between the two without changes. The Python classes and methods match too, but you choose where the package lives, so imports differ from a codeful build's. Because the two builds declare the same types, don't load both builds of one schema in the same process.
+The C++ classes have the same names, methods, and base classes as a codeful build of the same schema, so C++ code can switch between the two without changes. The Python classes and methods match too, but you choose where the package lives, so the imports differ from those of a codeful build. Because the two builds declare the same types, don't load both builds of one schema in the same process.
 
 ### Generating a Binaryless Schema
 
@@ -381,7 +381,7 @@ usdexGenSchema exampleSchema/schema.usda build/exampleSchema
 
 Next to `plugInfo.json` and `generatedSchema.usda`, this writes `tokens.h`, `sensorAPI.h`, and `sensorRig.h`, and the Python package in `build/exampleSchema/example`. The package is named for the library by default. To name it something else, set `usdexPythonPackageName` in the `GLOBAL` customData, either to the package's name or to its full import path, e.g. `my_schemas._schema`, whose last component names the directory.
 
-The headers are written beside the plugin by default, as `usdGenSchema` writes a codeful schema's. To keep them apart from the plugin, e.g. in an include directory, set `usdexHeaderPath` in the `GLOBAL` customData to a subdirectory of the output directory, such as `include/exampleSchema`. The headers include each other by their file names, so they work from any directory.
+By default, the headers are written beside the plugin, which is where `usdGenSchema` writes the headers of a codeful schema. To keep them apart from the plugin, e.g. in an include directory, set `usdexHeaderPath` in the `GLOBAL` customData to a subdirectory of the output directory, such as `include/exampleSchema`. The headers include each other by their file names, so they work from any directory.
 
 The generated files carry no copyright or license notice, as they belong to the schema owners. To inject a custom license into each generated file, set `usdexLicenseHeader` in the `GLOBAL` customData. `usdexGenSchema` writes its lines at the top of every header and Python file it generates, as comments:
 
@@ -445,7 +445,7 @@ usdex.core.saveStage(stage, AUTHORING_METADATA)
 ````{tab-item} C++
 :sync: cpp
 
-Add the parent of the plugin directory to your include paths, and include the headers by the directory's name, as you would a codeful schema's. If you set `usdexHeaderPath`, add the parent of that directory instead.
+Add the parent of the plugin directory to your include paths, and include the headers by the directory's name, as you would the headers of a codeful schema. If you set `usdexHeaderPath`, add the parent of that directory instead.
 
 ```cpp
 #include "exampleSchema/sensorAPI.h"
@@ -497,7 +497,7 @@ The classes and `ExampleTokens` are in the `pxr` namespace. That's also where a 
 
 ### Inheriting from Another Binaryless Library
 
-A typed schema can inherit from a typed schema of another binaryless library, as it can from one of a codeful library. The derived library's `schema.usda` sublayers the other library's, and its generated classes subclass the other library's generated classes, so they inherit their methods in Python and in C++.
+A typed schema can inherit from a typed schema of another binaryless library, as it can from one of a codeful library. The derived library's `schema.usda` sublayers the `schema.usda` of the other library, and its generated classes subclass the other library's generated classes, so they inherit their methods in Python and in C++.
 
 To find those classes, `usdexGenSchema` reads two settings from the other library's `GLOBAL` customData, which that library sets for its schemas to be inherited from:
 
@@ -525,8 +525,8 @@ The plugin of a binaryless schema is a codeless plugin, which you distribute as 
 
 ### Other Differences from Codeful Schemas
 
-Otherwise, the generated classes behave like a codeful build's, apart from these details:
+Otherwise, the generated classes behave like the classes of a codeful build, apart from these details:
 
-- **In Python, API schema classes derive from `Usd.SchemaBase` rather than `Usd.APISchemaBase`**, which OpenUSD's Python bindings can't subclass. They have the same methods, so the only effect is on type checks: `isinstance(sensor, Usd.APISchemaBase)` is false for a binaryless API schema object, where `sensor.IsAPISchema()` works for both. Typed schema classes derive from the same classes as a codeful build's.
+- **In Python, API schema classes derive from `Usd.SchemaBase` rather than `Usd.APISchemaBase`**, which OpenUSD's Python bindings can't subclass. They have the same methods, so the only effect is on type checks: `isinstance(sensor, Usd.APISchemaBase)` is false for a binaryless API schema object, where `sensor.IsAPISchema()` works for both. Typed schema classes derive from the same classes as they do in a codeful build.
 - **In Python, `repr()` names the generated package**, e.g. `example.SensorAPI(Usd.Prim(</World/Rig/Camera>))`, where a codeful build's `repr()` names its compiled module, e.g. `Example.SensorAPI(...)`. This only matters to code that compares reprs.
 - **A multiple-apply schema's `GetSchemaAttributeNames()`** also accepts `instanceName` as a keyword argument, which the compiled bindings don't.

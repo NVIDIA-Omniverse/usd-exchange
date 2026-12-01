@@ -168,7 +168,7 @@ class BinarylessTestCase(usdex.test.TestCase):
                 )
 
     def testNoLicenseHeader(self):
-        # the generated files are the schema's, so they carry no copyright or license of the SDK's own
+        # the generated files belong to the schema, so they carry no copyright or license notice of the SDK
         out = self.generate(self.root / "usdexParity")
         for name in BINARYLESS_FILES:
             with self.subTest(name):

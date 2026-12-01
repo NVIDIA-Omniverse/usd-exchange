@@ -5,7 +5,7 @@
 
 Usage: generate.py <binaryless|codeful|derived> <codeGenPath>
 
-The derived variant is the binaryless library whose schema inherits from one of the parity test schema's. It runs usdexGenSchema
+The derived variant is the binaryless library whose schema inherits from one of the classes of the parity test schema. It runs usdexGenSchema
 from its source directory, as the build runs it before installing usdex.schema_dev.
 """
 

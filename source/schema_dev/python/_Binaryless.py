@@ -311,7 +311,7 @@ class _Generator:
         writer.write(f"{package}/tokens.py", env.get_template("pythonTokens.py").render(tokens=self.tokens))
         with open(os.path.join(_TEMPLATES, f"{_HELPER}.py")) as f:
             helper = f.read()
-        # without the SDK's own license header, as the generated package is the schema's, which its license header covers
+        # without the SDK's own license header, as the generated package belongs to the schema, whose license header covers it
         helper = helper[helper.index('"""') :]
         writer.write(f"{package}/{_HELPER}.py", f"# {_GENERATED}\n\n{helper}")
         classTemplate = env.get_template("pythonClass.py")
