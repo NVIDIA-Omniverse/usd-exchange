@@ -305,7 +305,7 @@ A binaryless schema extends a codeless schema with a codeful API, without introd
 
 The C++ classes have the same names, methods, and base classes as a codeful build of the same schema, so C++ code can switch between the two without changes. The Python classes and methods match too, but you choose where the package lives, so imports differ from a codeful build's. Because the two builds declare the same types, don't load both builds of one schema in the same process.
 
-### Generate a Binaryless Schema
+### Generating a Binaryless Schema
 
 To make the tutorial's schema binaryless, set `usdexGenerateBinarylessAPI` beside `skipCodeGeneration` in its `GLOBAL` prim:
 
@@ -377,7 +377,7 @@ usdexGenSchema exampleSchema/schema.usda build/exampleSchema
 
 Next to `plugInfo.json` and `generatedSchema.usda`, this writes `tokens.h`, `sensorAPI.h`, and `sensorRig.h`, and the Python package in `build/exampleSchema/example`. The package is named for the library by default. To name it something else, set `usdexPythonPackageName` in the `GLOBAL` customData, either to the package's name or to its full import path, e.g. `my_schemas._schema`, whose last component names the directory. `usdexGenSchema --validate` checks all of these files.
 
-### Use a Binaryless Schema
+### Using a Binaryless Schema
 
 The classes look up their schemas in the schema's plugin, so register the plugin as before, before anything uses the schema registry. Neither the Python package nor the headers register anything themselves.
 
@@ -464,14 +464,14 @@ int main()
 }
 ```
 
-The classes and `ExampleTokens` are in the `pxr` namespace, as a codeful schema's are. `usdexGenSchema` doesn't support `--namespace` for binaryless schemas, as a C++ class's TfType is named after its namespaced C++ name, which wouldn't match the TfType names in `plugInfo.json`. OpenUSD's codeful schemas have the same limitation ([#566](https://github.com/PixarAnimationStudios/OpenUSD/issues/566), [#1109](https://github.com/PixarAnimationStudios/OpenUSD/issues/1109)).
+The classes and `ExampleTokens` are in the `pxr` namespace, as a codeful schema's are. Binaryless schemas don't support `--namespace`, as described in [Known Limitations](#known-limitations).
 ````
 `````
 ``````
 
 `Create<Name>Attr()` authors its value the same way as in a codeful build: pass `writeSparsely` as true to leave a value that equals the schema's fallback unauthored. The Python methods also convert the value to the attribute's type first, as the compiled bindings do.
 
-### Inherit from Another Binaryless Library
+### Inheriting from Another Binaryless Library
 
 A typed schema can inherit from a typed schema of another binaryless library, as it can from one of a codeful library. Its `schema.usda` sublayers the other library's, and `usdexGenSchema` finds the parent's code from that library's `GLOBAL` customData:
 
@@ -480,13 +480,13 @@ A typed schema can inherit from a typed schema of another binaryless library, as
 
 The derived classes then subclass the parent's generated classes, so they inherit their methods in Python and in C++.
 
-### Distribute a Binaryless Schema
+### Distributing a Binaryless Schema
 
-Ship the plugin the same way as any codeless schema. Python applications also need the generated Python package, and C++ applications compile the headers in. Neither needs `usdexGenSchema` or Jinja2.
+The plugin of a binaryless schema is a codeless plugin, which you distribute as described in [Distribute the Plugin](#distribute-the-plugin) and [Deployment Options](./deployments.md#schemas). In addition, Python applications need the generated Python package, and C++ applications need the generated headers when they compile.
 
-### Differences from Codeful Schemas
+`usdexGenSchema` and Jinja2 are only needed to generate these files. The applications that use them don't need either.
 
-The generated classes behave like a codeful build's, apart from these differences:
+### Known Limitations
 
 - **In Python, a binaryless class is not a schema type.** OpenUSD's Python bindings convert a codeful schema's class to its TfType, but they can't do that for a class defined in Python. Every OpenUSD function that takes a schema type raises a `TypeError` when you pass it a binaryless class, including `Usd.Prim.IsA()`, `HasAPI()`, `ApplyAPI()`, `CanApplyAPI()`, `RemoveAPI()`, and the `Usd.SchemaRegistry` queries. `Tf.Type.Find()` doesn't raise, but it returns `Tf.Type.Unknown`. The same goes for your own code, or any library, that takes schema classes. Pass the schema's name or its TfType instead:
 
@@ -495,9 +495,14 @@ The generated classes behave like a codeful build's, apart from these difference
   prim.HasAPI(example.SensorAPI._GetStaticTfType())
   ```
 
+- **There's no custom code**, so binaryless schemas don't support `apiGetImplementation = "custom"` or `reflectedAPISchemas`, and `usdexGenSchema` reports an error for either.
+- **There's no `--namespace` support**, and `usdexGenSchema` reports an error for it. A C++ class's TfType is named after its namespaced C++ name, which wouldn't match the TfType names in `plugInfo.json`. OpenUSD's codeful schemas have the same limitation ([#566](https://github.com/PixarAnimationStudios/OpenUSD/issues/566), [#1109](https://github.com/PixarAnimationStudios/OpenUSD/issues/1109)).
+- **A typed schema can't inherit from a codeless library's typed schemas**, as they have no classes to derive from. It can inherit from those of its own library, of [another binaryless library](#inheriting-from-another-binaryless-library), or of a codeful library. API schemas always inherit from `APISchemaBase` and include other API schemas as built-ins. As in a codeful build, a built-in schema's properties are only accessible from its own class, e.g. `UsdPhysics.MassAPI(prim).GetMassAttr()`.
+
+### Other Differences from Codeful Schemas
+
+Otherwise, the generated classes behave like a codeful build's, apart from these details:
+
 - **In Python, API schema classes derive from `Usd.SchemaBase`.** OpenUSD's Python bindings can't instantiate `Usd.APISchemaBase` or a Python class derived from it, so `isinstance(sensor, Usd.APISchemaBase)` is false. Typed schema classes derive from the same classes as a codeful build's.
 - **In Python, the classes report the package they are in**, e.g. `example.SensorAPI(Usd.Prim(</World/Rig/Camera>))`, where a codeful build reports its module, `Example`.
 - **A multiple-apply schema's `GetSchemaAttributeNames()`** also accepts `instanceName` as a keyword argument, which the compiled bindings don't.
-- **There's no custom code**, so binaryless schemas don't support `apiGetImplementation = "custom"` or `reflectedAPISchemas`, and `usdexGenSchema` reports an error for either.
-- **A typed schema can't inherit from a codeless library's typed schemas**, as they have no classes to derive from. It can inherit from those of its own library, of [another binaryless library](#inherit-from-another-binaryless-library), or of a codeful library. API schemas always inherit from `APISchemaBase` and include other API schemas as built-ins. As in a codeful build, a built-in schema's properties are only accessible from its own class, e.g. `UsdPhysics.MassAPI(prim).GetMassAttr()`.
-- **There's no `--namespace` support**, as described above.

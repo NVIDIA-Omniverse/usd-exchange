@@ -32,13 +32,22 @@ def castToType(value: Any, typeName: Sdf.ValueTypeName) -> Tuple[bool, Any]:
         Whether the value converted, and the converted value.
     """
     global _scratchStage
+    if _scratchStage is None:
+        _scratchStage = Usd.Stage.CreateInMemory()
+        # an attribute of each value type, created at once, as creating each on its first use costs a change notice
+        valueTypes = [getattr(Sdf.ValueTypeNames, name) for name in dir(Sdf.ValueTypeNames) if not name.startswith("_")]
+        valueTypes = [valueType for valueType in valueTypes if isinstance(valueType, Sdf.ValueTypeName)]
+        with Sdf.ChangeBlock():
+            primSpec = Sdf.CreatePrimInLayer(_scratchStage.GetRootLayer(), "/Scratch")
+            for index, valueType in enumerate(valueTypes):
+                Sdf.AttributeSpec(primSpec, f"value{index}", valueType, Sdf.VariabilityVarying, declaresCustom=True)
+        prim = _scratchStage.GetPrimAtPath("/Scratch")
+        _scratchAttributes.update((str(valueType), prim.GetAttribute(f"value{index}")) for index, valueType in enumerate(valueTypes))
     key = str(typeName)
     attr = _scratchAttributes.get(key)
     if attr is None:
-        if _scratchStage is None:
-            _scratchStage = Usd.Stage.CreateInMemory()
-        prim = _scratchStage.DefinePrim("/Scratch")
-        attr = prim.CreateAttribute(f"value{len(_scratchAttributes)}", typeName, custom=True)
+        # a value type that a plugin registers
+        attr = _scratchStage.GetPrimAtPath("/Scratch").CreateAttribute(f"value{len(_scratchAttributes)}", typeName, custom=True)
         _scratchAttributes[key] = attr
     try:
         if not attr.Set(value):

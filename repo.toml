@@ -183,6 +183,7 @@ cpp.files.exclude = [
 python.files.exclude."++" = [
     "tools/repoman/pybind11_stubgen.py",
     "_*/**",
+    # Jinja templates. The _utils.py beside them is plain Python, which usdexGenSchema copies as is
     "source/schema_dev/python/binarylessTemplates/python*.py",
 ]
 python.black.line_length = 150
