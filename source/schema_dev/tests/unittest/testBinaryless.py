@@ -146,6 +146,27 @@ class BinarylessTestCase(usdex.test.TestCase):
         out = self.generate(self.root / "usdexParity")
         self.assertEqual(generatedFiles(out), BINARYLESS_FILES | STOCK_FILES)
 
+    def testHeaderPath(self):
+        schema = SCHEMA.read_text().replace(
+            "bool skipCodeGeneration = true", 'bool skipCodeGeneration = true\n        string usdexHeaderPath = "include/usdexParity"'
+        )
+        schemaPath = self.writeSchema(schema)
+        out = self.generate(self.root / "usdexParity", schemaPath)
+        headers = {name for name in BINARYLESS_FILES if name.endswith(".h")}
+        expected = {f"include/usdexParity/{name}" for name in headers} | (BINARYLESS_FILES - headers) | STOCK_FILES
+        self.assertEqual(generatedFiles(out), expected)
+        self.assertSucceeded(self.usdexGenSchema("--validate", schemaPath, out))
+
+        for headerPath in ("/include", "../include", "include//usdexParity", "include/./usdexParity", "include\\\\usdexParity", "C:/include"):
+            with self.subTest(headerPath):
+                invalid = SCHEMA.read_text().replace(
+                    "bool skipCodeGeneration = true", f'bool skipCodeGeneration = true\n        string usdexHeaderPath = "{headerPath}"'
+                )
+                self.assertFailed(
+                    self.usdexGenSchema(self.writeSchema(invalid, "invalid.usda"), self.root / "invalid"),
+                    "is not a subdirectory of the output directory. Set usdexHeaderPath",
+                )
+
     def testNoLicenseHeader(self):
         # the generated files are the schema's, so they carry no copyright or license of the SDK's own
         out = self.generate(self.root / "usdexParity")

@@ -381,6 +381,8 @@ usdexGenSchema exampleSchema/schema.usda build/exampleSchema
 
 Next to `plugInfo.json` and `generatedSchema.usda`, this writes `tokens.h`, `sensorAPI.h`, and `sensorRig.h`, and the Python package in `build/exampleSchema/example`. The package is named for the library by default. To name it something else, set `usdexPythonPackageName` in the `GLOBAL` customData, either to the package's name or to its full import path, e.g. `my_schemas._schema`, whose last component names the directory.
 
+The headers are written beside the plugin by default, as `usdGenSchema` writes a codeful schema's. To keep them apart from the plugin, e.g. in an include directory, set `usdexHeaderPath` in the `GLOBAL` customData to a subdirectory of the output directory, such as `include/exampleSchema`. The headers include each other by their file names, so they work from any directory.
+
 The generated files carry no copyright or license notice, as they belong to the schema owners. To inject a custom license into each generated file, set `usdexLicenseHeader` in the `GLOBAL` customData. `usdexGenSchema` writes its lines at the top of every header and Python file it generates, as comments:
 
 ```usda
@@ -443,7 +445,7 @@ usdex.core.saveStage(stage, AUTHORING_METADATA)
 ````{tab-item} C++
 :sync: cpp
 
-Add the parent of the plugin directory to your include paths, and include the headers by the directory's name, as you would a codeful schema's.
+Add the parent of the plugin directory to your include paths, and include the headers by the directory's name, as you would a codeful schema's. If you set `usdexHeaderPath`, add the parent of that directory instead.
 
 ```cpp
 #include "exampleSchema/sensorAPI.h"

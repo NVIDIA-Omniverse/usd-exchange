@@ -13,6 +13,7 @@ from typing import Dict, List, Optional, Tuple
 
 KEY = "usdexGenerateBinarylessAPI"
 PACKAGE_KEY = "usdexPythonPackageName"
+HEADER_PATH_KEY = "usdexHeaderPath"
 LICENSE_HEADER_KEY = "usdexLicenseHeader"
 PROGRAM = "usdexGenSchema"
 
@@ -138,6 +139,13 @@ class _Generator:
             raise Error(f"Error: the Python package {packagePath!r} is not a valid Python import path. Set {PACKAGE_KEY} in the GLOBAL customData.")
         # the directory it is generated in, within the package that the rest of its import path names
         self.pythonPackage = packagePath.split(".")[-1]
+        # the subdirectory of the output directory that the headers are generated in, which include each other by their file names
+        self.headerPath = str(customData.get(HEADER_PATH_KEY, ""))
+        if self.headerPath and any(part in ("", ".", "..") or "\\" in part or ":" in part for part in self.headerPath.split("/")):
+            raise Error(
+                f"Error: the header path {self.headerPath!r} is not a subdirectory of the output directory. Set {HEADER_PATH_KEY} in the GLOBAL "
+                "customData to a relative path with '/' separators, e.g. 'include/mySchemas'."
+            )
         self.licenseHeader = str(customData.get(LICENSE_HEADER_KEY, ""))
         self.pythonModules = {cls.cppClassName: os.path.splitext(cls.GetHeaderFile())[0] for cls in self.classes}
         for cls in self.classes:
@@ -287,13 +295,14 @@ class _Generator:
         pythonParents = {cls.cppClassName: self._pythonParent(cls) for cls in self.classes}
         parentIncludes = {cls.cppClassName: self._parentInclude(cls) for cls in self.classes}
 
+        headerDir = f"{self.headerPath}/" if self.headerPath else ""
         writer.log("Writing binaryless API:")
-        writer.write("tokens.h", env.get_template("tokens.h").render(tokens=self.tokens))
+        writer.write(f"{headerDir}tokens.h", env.get_template("tokens.h").render(tokens=self.tokens))
         headerTemplate = env.get_template("schemaClass.h")
         for cls in self.classes:
             hasTokenAttrs = any(attr.typeName == Sdf.ValueTypeNames.Token and attr.apiName for attr in cls.attrs.values())
             writer.write(
-                cls.GetHeaderFile(),
+                f"{headerDir}{cls.GetHeaderFile()}",
                 headerTemplate.render(cls=cls, hasTokenAttrs=hasTokenAttrs, parentInclude=parentIncludes[cls.cppClassName], attrNames=attrNames),
             )
 
