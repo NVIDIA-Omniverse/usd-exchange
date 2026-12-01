@@ -44,12 +44,7 @@ source usdex-env/bin/activate
 pip install usd-exchange
 
 # Your application can now import and use the SDK
-python
->> import usdex.core
->> from pxr import Usd
->> print(usdex.core.version())
->> print(Usd.GetVersion())
-
+python -c "import usdex.core; from pxr import Usd; print(usdex.core.version(), Usd.GetVersion())"
 ```
 ````
 ````{tab-item} Windows
@@ -64,12 +59,7 @@ usdex-env\Scripts\activate
 pip install usd-exchange
 
 # Your application can now import and use the SDK
-python
->> import usdex.core
->> from pxr import Usd
->> print(usdex.core.version())
->> print(Usd.GetVersion())
-
+python -c "import usdex.core; from pxr import Usd; print(usdex.core.version(), Usd.GetVersion())"
 ```
 ````
 `````

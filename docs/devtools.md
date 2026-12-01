@@ -31,15 +31,16 @@ See [Python Wheel Optional Test Dependencies](#python-wheel-optional-test-depend
 
 To use the validator from python, with the default rules enabled, simply provide any layer URI (or composed `Usd.Stage` object) and validate:
 
-```
+```python
 import usd_validation_nvidia
+from pxr import Usd
 
 # validate an existing layer file
 engine = usd_validation_nvidia.ValidationEngine()
 print(engine.validate("foo.usd"))
 
 # validate a stage in memory
-stage = Usd.Stage.CreateAnonymous()
+stage = Usd.Stage.CreateInMemory()
 # define prims
 engine = usd_validation_nvidia.ValidationEngine()
 print(engine.validate(stage))
@@ -241,7 +242,7 @@ For example, to add on `usdRi` and `usdHydra` call:
 :sync: linux
 
 ```bash
-./repo.sh install_usdex --version ${repo_docs_version} --install-extra-plugins usdSkel usdMedia
+./repo.sh install_usdex --version ${repo_docs_version} --install-extra-plugins usdRi usdHydra
 ```
 ````
 ````{tab-item} Windows
