@@ -75,9 +75,24 @@
   - `usdex::tbb` carries a `TBB_USE_DEBUG` that agrees with the oneTBB it links from `USDEX_TBB_ROOT`, and `__TBB_NO_IMPLICIT_LINKAGE=1` on Windows. A oneTBB found through `find_package(TBB)` carries its own `TBB_USE_DEBUG`
   - `usdex_get_usd_runtime()` returns the runtime targets plus the OpenUSD plugin directories & their destinations, for staging a complete runtime
 - The CMake package reuses the interpreter a project found through `find_package(Python)` when its version matches
+- Added the `USDEX_USD_USE_PXR_CONFIG` CMake option, which links OpenUSD through its own CMake package rather than its library files, for distributions that ship every package it depends on
+  - `usdex::usd::<library>` wraps OpenUSD's target of the same name, so the usage requirements its targets carry reach the SDK & its consumers
+  - The installed package records the choice, so `find_package(usdex)` finds OpenUSD the same way
+- Added CMake options for distributions that package the SDK, each defaulting to the complete runtime tree
+  - `USDEX_WARNINGS_AS_ERRORS` treats compiler warnings as errors in the SDK's own sources
+  - `USDEX_INSTALL_DEV_TOOLS` installs the `dev/tools` that `install_usdex` runs from
+  - `USDEX_INSTALL_TESTS` installs `test_usdex_core` when `USDEX_BUILD_TESTS` is `ON`
+  - `USDEX_INSTALL_SCHEMA_DEV_LAUNCHER` installs the `usdexGenSchema` launcher alongside the Python bindings
+- `test_usdex_core` is registered with CTest, so `ctest` runs it from the build tree
 
 ### Fixes
 
+- Fixed building from source on macOS x86_64, where Clang rejects `-fstack-clash-protection` as an unused argument
+- Fixed `-Wdangling-reference` & `-Wmaybe-uninitialized` warnings when building from source with GCC 15, including those the pybind11 type casters in `usdex/pybind/BindingUtils.h` raised in code that includes them
+- Fixed linking against `usdex::core` or `usdex::rtx` with a Python-enabled OpenUSD without also calling `usdex_target_link_usd()`
+  - The OpenUSD headers reference OpenUSD's Python library from every source file that includes them, which failed with an undefined `pxr_boost::python::converter::registry::lookup`
+  - `usdex::core` & `usdex::rtx` now link that library, and executables also link the Python runtime library
+- Fixed executables failing to load OpenUSD's Python library when `USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP` is on and the linker drops unreferenced libraries (e.g. `-Wl,--as-needed`)
 - Fixed `-Wsign-conversion` & `-Wunused-but-set-variable` errors when building from source with Clang
 - Fixed compiling against the public headers with Clang when OpenUSD's `PXR_NS` is `pxr`
 - Fixed building from source with CMake on macOS. macOS is still not an officially supported platform, and no macOS packages or wheels are published

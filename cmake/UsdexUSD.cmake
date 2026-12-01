@@ -5,9 +5,11 @@
 # calls require configs the package does not bundle and Imath has no skip toggle).
 # Instead we add `<usd_root>/include` as a SYSTEM include and link the individual USD libraries by full path out of `<usd_root>/lib`.
 #
-# WebAssembly (Emscripten) is the exception: OpenUSD builds static archives there, and only its exported targets carry
-# what a final link needs, the `--embed-file` options that place each plugInfo.json & resource in the virtual
-# filesystem. So when targeting Wasm we find OpenUSD's own package under USDEX_USD_ROOT and link through it.
+# USDEX_USD_USE_PXR_CONFIG instead finds OpenUSD's own package under USDEX_USD_ROOT and links through its exported
+# targets, for distributions that do ship every package it depends on, whose targets may carry usage requirements of
+# their own. WebAssembly (Emscripten) always does: OpenUSD builds static archives there, and only its
+# exported targets carry what a final link needs, the `--embed-file` options that place each plugInfo.json & resource
+# in the virtual filesystem.
 #
 # Reusable by external consumers via find_package(usdex). Inputs: USDEX_USD_ROOT, or any prefix CMake
 # searches (CMAKE_PREFIX_PATH as a variable or an environment variable, CMAKE_INCLUDE_PATH, the system paths)
@@ -15,6 +17,14 @@
 # `usdex_target_link_usd()`; absent USD is not an error (usdex links USD privately) until that function is called.
 
 include_guard(GLOBAL)
+
+# a package built with it records the choice (see usdex-config.cmake.in), so its consumers link OpenUSD the same way
+if(NOT DEFINED USDEX_USD_USE_PXR_CONFIG OR DEFINED CACHE{USDEX_USD_USE_PXR_CONFIG})
+    option(USDEX_USD_USE_PXR_CONFIG "Link OpenUSD through its own CMake package (pxrConfig.cmake) rather than its library files" OFF)
+endif()
+if(EMSCRIPTEN)
+    set(USDEX_USD_USE_PXR_CONFIG ON)
+endif()
 
 if(NOT USDEX_USD_ROOT)
     find_path(USDEX_USD_PXR_HEADER_DIR "pxr/pxr.h")
@@ -28,19 +38,38 @@ if(USDEX_USD_ROOT AND EXISTS "${USDEX_USD_ROOT}/include/pxr/pxr.h")
     set(USDEX_USD_INCLUDE_DIR "${USDEX_USD_ROOT}/include")
     set(USDEX_USD_LIB_DIR "${USDEX_USD_ROOT}/lib")
 
-    if(EMSCRIPTEN)
-        # the toolchain confines package searches to CMAKE_FIND_ROOT_PATH, so OpenUSD's dependencies (oneTBB, MaterialX)
-        # must be found beneath its root
-        list(APPEND CMAKE_FIND_ROOT_PATH "${USDEX_USD_ROOT}")
+    if(USDEX_USD_USE_PXR_CONFIG)
+        if(EMSCRIPTEN)
+            # the toolchain confines package searches to CMAKE_FIND_ROOT_PATH, so OpenUSD's dependencies (oneTBB, MaterialX)
+            # must be found beneath its root
+            list(APPEND CMAKE_FIND_ROOT_PATH "${USDEX_USD_ROOT}")
+        endif()
+        # the targets the package and its dependencies import here, which _usdex_import_pxr_targets() makes global
+        get_property(_usdex_imported_before DIRECTORY PROPERTY IMPORTED_TARGETS)
         find_package(pxr REQUIRED CONFIG PATHS "${USDEX_USD_ROOT}" NO_DEFAULT_PATH)
-    endif()
-
-    # usd-minimal is monolithic: one usd_ms lib instead of per-module usd_<name>. Detect via absence of usdGeom.
-    file(GLOB _usd_modular_probe "${USDEX_USD_LIB_DIR}/*usdGeom*")
-    if(_usd_modular_probe)
-        set(USDEX_USD_MONOLITHIC OFF)
+        get_property(_usdex_imported_after DIRECTORY PROPERTY IMPORTED_TARGETS)
+        set(USDEX_USD_PXR_IMPORTED_TARGETS)
+        foreach(_target IN LISTS _usdex_imported_after)
+            if(NOT _target IN_LIST _usdex_imported_before)
+                list(APPEND USDEX_USD_PXR_IMPORTED_TARGETS ${_target})
+            endif()
+        endforeach()
+        unset(_usdex_imported_before)
+        unset(_usdex_imported_after)
+        # the monolithic build exports usd_m instead of a target per library
+        if(TARGET usd_m)
+            set(USDEX_USD_MONOLITHIC ON)
+        else()
+            set(USDEX_USD_MONOLITHIC OFF)
+        endif()
     else()
-        set(USDEX_USD_MONOLITHIC ON)
+        # usd-minimal is monolithic: one usd_ms lib instead of per-module usd_<name>. Detect via absence of usdGeom.
+        file(GLOB _usd_modular_probe "${USDEX_USD_LIB_DIR}/*usdGeom*")
+        if(_usd_modular_probe)
+            set(USDEX_USD_MONOLITHIC OFF)
+        else()
+            set(USDEX_USD_MONOLITHIC ON)
+        endif()
     endif()
 
     file(STRINGS "${USDEX_USD_INCLUDE_DIR}/pxr/pxr.h" _pxr_ver_line REGEX "#define[ \t]+PXR_VERSION[ \t]+[0-9]+")
@@ -131,7 +160,12 @@ endif()
 # Python's sysconfig can't decide it: python-build-standalone (e.g. uv) reports a shared LDLIBRARY, yet its interpreter
 # carries Python statically and never loads that libpython.
 set(_usdex_py_lookup_default OFF)
-if(USDEX_USD_ROOT AND EXISTS "${USDEX_USD_ROOT}/cmake/pxrTargets.cmake")
+if(USDEX_USD_USE_PXR_CONFIG AND TARGET python)
+    get_target_property(_usdex_pxr_exe_only_python python INTERFACE_LINK_LIBRARIES)
+    if("${_usdex_pxr_exe_only_python}" MATCHES "EXECUTABLE>:Python3::Python>")
+        set(_usdex_py_lookup_default ON)
+    endif()
+elseif(USDEX_USD_ROOT AND EXISTS "${USDEX_USD_ROOT}/cmake/pxrTargets.cmake")
     file(STRINGS "${USDEX_USD_ROOT}/cmake/pxrTargets.cmake" _usdex_pxr_exe_only_python REGEX "EXECUTABLE>:Python3::Python>" LIMIT_COUNT 1)
     if(_usdex_pxr_exe_only_python)
         set(_usdex_py_lookup_default ON)
@@ -159,7 +193,9 @@ macro(usdex_find_python version)
         )
     endif()
 
-    if(NOT TARGET Python3::Python)
+    # a requested Interpreter is still found when Python3::Python came without one (e.g. from OpenUSD's package)
+    set(_usdex_python_requested ${ARGN})
+    if(NOT TARGET Python3::Python OR ("Interpreter" IN_LIST _usdex_python_requested AND NOT TARGET Python3::Interpreter))
         # a macro has no scope of its own, so restore the caller's values: a later find_package(Python3) in
         # consumer code must not be steered at our Python
         unset(_usdex_had_python_root)
@@ -215,6 +251,7 @@ macro(usdex_find_python version)
         unset(_usdex_had_python_strategy)
         unset(_usdex_python_components)
     endif()
+    unset(_usdex_python_requested)
 endmacro()
 
 # ---------------------------------------------------------------------------- imported runtime targets
@@ -371,12 +408,41 @@ function(_usdex_promote_imported_target target)
     endif()
 endfunction()
 
-# WebAssembly: usdex::usd::<name> wraps OpenUSD's own static target of that name (usdex::usd::usd_ms its monolithic
-# usd_m), so that linking it brings the plugin resources & MaterialX archives along.
-function(_usdex_import_wasm_targets runtime_targets)
+# OpenUSD searches two plugin directories relative to the library its plug code loads from, `usd` and
+# `../plugin/usd` (compiled in as PXR_BUILD_LOCATION & PXR_PLUGIN_BUILD_LOCATION), so each keeps that place relative
+# to the staged libraries. That is the runtime library's directory, not the import library's: on Windows the DLLs
+# may sit in bin/ beside their own `usd` directory while the import libraries stay in lib/.
+function(_usdex_set_usd_plugin_dirs plug_file)
+    set(_usd_runtime_dir "${USDEX_USD_LIB_DIR}")
+    if(plug_file)
+        get_filename_component(_usd_runtime_dir "${plug_file}" DIRECTORY)
+    endif()
+    set(_plugin_dirs)
+    set(_plugin_destinations)
+    foreach(_destination "usd" "../plugin/usd")
+        get_filename_component(_dir "${_usd_runtime_dir}/${_destination}" ABSOLUTE)
+        if(IS_DIRECTORY "${_dir}")
+            list(APPEND _plugin_dirs "${_dir}")
+            list(APPEND _plugin_destinations "${_destination}")
+        endif()
+    endforeach()
+    set_property(GLOBAL PROPERTY USDEX_USD_PLUGIN_DIRS "${_plugin_dirs}")
+    set_property(GLOBAL PROPERTY USDEX_USD_PLUGIN_DESTINATIONS "${_plugin_destinations}")
+endfunction()
+
+# USDEX_USD_USE_PXR_CONFIG: usdex::usd::<name> wraps OpenUSD's own target of that name (usdex::usd::usd_ms its
+# monolithic usd_m), so that linking it brings along what the package's targets carry, e.g. the plugin resources &
+# MaterialX archives of a WebAssembly build, or a distribution's own Python linkage.
+function(_usdex_import_pxr_targets runtime_targets)
+    # what the package imported must resolve from every directory that links usdex::usd::*, including the dependencies
+    # its config found (e.g. oneTBB & MaterialX). Python is the exception: usdex_find_python() finds it again in each
+    # directory, because the version it checks a found Python against is a directory variable.
     get_property(_package_targets DIRECTORY PROPERTY IMPORTED_TARGETS)
     foreach(_target IN LISTS _package_targets)
-        if(_target IN_LIST PXR_LIBRARIES OR _target MATCHES "^(MaterialX|TBB::)")
+        if(_target MATCHES "^Python3?::")
+            continue()
+        endif()
+        if(_target IN_LIST USDEX_USD_PXR_IMPORTED_TARGETS OR _target IN_LIST PXR_LIBRARIES OR _target MATCHES "^(MaterialX|TBB::)")
             _usdex_promote_imported_target(${_target})
         endif()
     endforeach()
@@ -396,12 +462,46 @@ function(_usdex_import_wasm_targets runtime_targets)
     if(NOT _usd_targets)
         message(FATAL_ERROR "usdex: OpenUSD's package at ${USDEX_USD_ROOT} exports no libraries")
     endif()
-    # the archives usdex_target_link_usd() links whole into executables
-    set_property(GLOBAL PROPERTY USDEX_USD_WASM_ARCHIVES "${PXR_LIBRARIES}")
-    # a Wasm module is self-contained: there is no runtime to stage beside it, and the plugins are embedded
-    set_property(GLOBAL PROPERTY USDEX_USD_RUNTIME_TARGETS "${_usd_targets};${runtime_targets}")
-    set_property(GLOBAL PROPERTY USDEX_USD_PLUGIN_DIRS "")
-    set_property(GLOBAL PROPERTY USDEX_USD_PLUGIN_DESTINATIONS "")
+
+    if(EMSCRIPTEN)
+        # the archives usdex_target_link_usd() links whole into executables
+        set_property(GLOBAL PROPERTY USDEX_USD_WASM_ARCHIVES "${PXR_LIBRARIES}")
+        # a Wasm module is self-contained: there is no runtime to stage beside it, and the plugins are embedded
+        set_property(GLOBAL PROPERTY USDEX_USD_RUNTIME_TARGETS "${_usd_targets};${runtime_targets}")
+        set_property(GLOBAL PROPERTY USDEX_USD_PLUGIN_DIRS "")
+        set_property(GLOBAL PROPERTY USDEX_USD_PLUGIN_DESTINATIONS "")
+        return()
+    endif()
+
+    # the runtime is OpenUSD's own shared libraries, and the MaterialX libraries they link
+    set(_usd_runtime)
+    set(_materialx_runtime)
+    foreach(_lib IN LISTS PXR_LIBRARIES)
+        if(NOT TARGET ${_lib})
+            continue()
+        endif()
+        get_target_property(_type ${_lib} TYPE)
+        if(_type STREQUAL "SHARED_LIBRARY")
+            list(APPEND _usd_runtime ${_lib})
+        endif()
+        get_target_property(_links ${_lib} INTERFACE_LINK_LIBRARIES)
+        foreach(_link IN LISTS _links)
+            if(_link MATCHES "^MaterialX" AND TARGET ${_link})
+                list(APPEND _materialx_runtime ${_link})
+            endif()
+        endforeach()
+    endforeach()
+    list(REMOVE_DUPLICATES _materialx_runtime)
+    set_property(GLOBAL PROPERTY USDEX_USD_RUNTIME_TARGETS "${_usd_runtime};${runtime_targets};${_materialx_runtime}")
+
+    set(_usd_plug_file "")
+    foreach(_plug usd_m plug)
+        if(TARGET ${_plug})
+            get_target_property(_usd_plug_file ${_plug} LOCATION)
+            break()
+        endif()
+    endforeach()
+    _usdex_set_usd_plugin_dirs("${_usd_plug_file}")
 endfunction()
 
 function(_usdex_import_runtime_targets)
@@ -469,8 +569,8 @@ function(_usdex_import_runtime_targets)
         set_property(TARGET usdex::tbb APPEND PROPERTY INTERFACE_COMPILE_DEFINITIONS __TBB_NO_IMPLICIT_LINKAGE=1)
     endif()
 
-    if(EMSCRIPTEN)
-        _usdex_import_wasm_targets("${_runtime_targets}")
+    if(USDEX_USD_USE_PXR_CONFIG)
+        _usdex_import_pxr_targets("${_runtime_targets}")
         return()
     endif()
 
@@ -581,33 +681,16 @@ function(_usdex_import_runtime_targets)
     list(PREPEND _runtime_targets ${_usd_targets})
     list(APPEND _runtime_targets ${_materialx_runtime})
 
-    # OpenUSD searches two plugin directories relative to the library its plug code loads from, `usd` and
-    # `../plugin/usd` (compiled in as PXR_BUILD_LOCATION & PXR_PLUGIN_BUILD_LOCATION), so each keeps that place relative
-    # to the staged libraries. That is the runtime library's directory, not the import library's: on Windows the DLLs
-    # may sit in bin/ beside their own `usd` directory while the import libraries stay in lib/.
-    if(TARGET usdex::usd::usd_ms)
-        set(_usd_plug usdex::usd::usd_ms)
-    elseif(TARGET usdex::usd::plug)
-        set(_usd_plug usdex::usd::plug)
-    endif()
-    set(_usd_runtime_dir "${USDEX_USD_LIB_DIR}")
-    if(_usd_plug)
-        get_target_property(_usd_plug_file ${_usd_plug} IMPORTED_LOCATION)
-        get_filename_component(_usd_runtime_dir "${_usd_plug_file}" DIRECTORY)
-    endif()
-    set(_plugin_dirs)
-    set(_plugin_destinations)
-    foreach(_destination "usd" "../plugin/usd")
-        get_filename_component(_dir "${_usd_runtime_dir}/${_destination}" ABSOLUTE)
-        if(IS_DIRECTORY "${_dir}")
-            list(APPEND _plugin_dirs "${_dir}")
-            list(APPEND _plugin_destinations "${_destination}")
+    set_property(GLOBAL PROPERTY USDEX_USD_RUNTIME_TARGETS "${_runtime_targets}")
+
+    set(_usd_plug_file "")
+    foreach(_plug usdex::usd::usd_ms usdex::usd::plug)
+        if(TARGET ${_plug})
+            get_target_property(_usd_plug_file ${_plug} IMPORTED_LOCATION)
+            break()
         endif()
     endforeach()
-
-    set_property(GLOBAL PROPERTY USDEX_USD_RUNTIME_TARGETS "${_runtime_targets}")
-    set_property(GLOBAL PROPERTY USDEX_USD_PLUGIN_DIRS "${_plugin_dirs}")
-    set_property(GLOBAL PROPERTY USDEX_USD_PLUGIN_DESTINATIONS "${_plugin_destinations}")
+    _usdex_set_usd_plugin_dirs("${_usd_plug_file}")
 endfunction()
 
 if(TARGET usdex_usd_headers)
@@ -629,6 +712,31 @@ function(usdex_get_usd_runtime targets_var)
     if(ARGC GREATER 2)
         get_property(_plugin_destinations GLOBAL PROPERTY USDEX_USD_PLUGIN_DESTINATIONS)
         set(${ARGV2} "${_plugin_destinations}" PARENT_SCOPE)
+    endif()
+endfunction()
+
+# What a Python-enabled OpenUSD's public headers require at link time of whatever compiles against them, appended to
+# `target` with `scope` (PRIVATE for a target, INTERFACE for usdex::core & usdex::rtx). Every source file including them
+# references OpenUSD's Python library (a pxr_boost::python converter registration), even code calling no OpenUSD API.
+# Executables also link libpython: under USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP that library leaves Python to the host process,
+# and as the executable rarely calls libpython itself, a linker that drops unreferenced libraries (--as-needed, ld64's
+# -dead_strip_dylibs) must be told to keep it. Requires Python3::Python, so call usdex_find_python() first.
+function(_usdex_link_usd_python target scope)
+    # monolithic builds embed the bindings in usd_ms, so there is no separate library to link there
+    if(USDEX_USD_MONOLITHIC)
+        target_link_libraries(${target} ${scope} usdex::usd::usd_ms)
+    elseif(TARGET usdex::usd::python)
+        target_link_libraries(${target} ${scope} usdex::usd::python)
+    endif()
+    set(_exe "$<STREQUAL:$<TARGET_PROPERTY:TYPE>,EXECUTABLE>")
+    target_link_libraries(${target} ${scope} "$<${_exe}:Python3::Python>")
+    get_target_property(_python_type Python3::Python TYPE)
+    if(USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP AND NOT _python_type STREQUAL "STATIC_LIBRARY")
+        if(APPLE)
+            target_link_options(${target} ${scope} "$<${_exe}:LINKER:-needed_library,$<TARGET_FILE:Python3::Python>>")
+        elseif(NOT WIN32 AND NOT EMSCRIPTEN)
+            target_link_options(${target} ${scope} "$<${_exe}:LINKER:--push-state,--no-as-needed,$<TARGET_FILE:Python3::Python>,--pop-state>")
+        endif()
     endif()
 endfunction()
 
@@ -684,10 +792,7 @@ function(usdex_target_link_usd target)
         endif()
         usdex_find_python("${_usdex_python_version}")
 
-        # monolithic builds embed the bindings in usd_ms, so there is no separate library to link there
-        if(TARGET usdex::usd::python)
-            target_link_libraries(${target} PRIVATE usdex::usd::python)
-        endif()
+        _usdex_link_usd_python(${target} PRIVATE)
 
         # an extension module resolves libpython from the interpreter that loads it and must not link its own. With
         # USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP (the counterpart of OpenUSD's PXR_PY_UNDEFINED_DYNAMIC_LOOKUP) shared
@@ -697,7 +802,8 @@ function(usdex_target_link_usd target)
         if(_usdex_target_type STREQUAL "MODULE_LIBRARY"
             OR (USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP AND NOT _usdex_target_type STREQUAL "EXECUTABLE"))
             target_link_libraries(${target} PRIVATE Python3::Module)
-        else()
+        elseif(NOT _usdex_target_type STREQUAL "EXECUTABLE")
+            # executables get libpython from _usdex_link_usd_python() above
             target_link_libraries(${target} PRIVATE Python3::Python)
         endif()
     endif()

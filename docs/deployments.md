@@ -232,7 +232,7 @@ Add the installed SDK to `CMAKE_PREFIX_PATH`. Provide the dependencies required 
 
 A version may be requested, as in `find_package(usdex 3.0.1 REQUIRED)`. The package accepts any release at or above the request that shares its major version, matching the guarantee that the C++ API and the imported target names are stable within a major. A version request says nothing about which OpenUSD or Python the package was built against; those are recorded separately and described below.
 
-A Python-enabled OpenUSD distribution requires `Python.h`, because its public headers reach it through `VtValue`. The SDK detects this from the distribution itself and its imported targets supply the Python include path, whether or not the SDK ships bindings. The `usdex_target_link_usd` function also links `usd_python` and the Python runtime library for applications that use the OpenUSD APIs directly; extension modules receive the include path without the runtime library, which they resolve from the interpreter that loads them.
+A Python-enabled OpenUSD distribution requires `Python.h`, because its public headers reach it through `VtValue`. The SDK detects this from the distribution itself and its imported targets supply the Python include path, whether or not the SDK ships bindings. Those headers also reference OpenUSD's Python library (`usd_python`) from every source file that includes them, so `usdex::core` and `usdex::rtx` link it, and executables also link the Python runtime library, even when your code calls no OpenUSD API. Extension modules receive the include path without the runtime library, which they resolve from the interpreter that loads them.
 
 Set `USDEX_PYTHON_ROOT` to a Python development installation, or a virtual environment created from one, when the matching one is not already discoverable, or to override which one the SDK finds. The SDK package records the Python major and minor version it was built with and requires that exact version. A project that calls `find_package(Python3)` before `find_package(usdex)` must select that version itself, because `USDEX_PYTHON_ROOT` cannot change a Python that is already found. A project that uses `find_package(Python)` instead has its interpreter reused when `Python_EXECUTABLE` is set and its version matches; otherwise, set `Python3_EXECUTABLE` to the same interpreter.
 
@@ -276,6 +276,17 @@ The runtime covers OpenUSD, oneTBB, and MaterialX. The optional dependencies of 
 ```
 
 If you encounter missing file errors, it likely indicates a difference between your USD distro file layout and the ones NVIDIA produces internally — ``USDEX_USD_ROOT`` must contain ``include/`` (with ``pxr/``) and ``lib/``. Inspect the two folder structures and try to align them.
+
+#### Packaging the SDK for a distribution
+
+By default the SDK finds OpenUSD's libraries by file. The OpenUSD packages NVIDIA ships have no `pxrConfig.cmake`, and the one OpenUSD's own build installs records absolute paths to the Python, MaterialX, and Imath it was built against, so it only works where those still exist. A distribution that ships a complete OpenUSD CMake package, along with every package it depends on, can set `-DUSDEX_USD_USE_PXR_CONFIG=ON` instead. The SDK then finds `pxrConfig.cmake` under `USDEX_USD_ROOT` and links through OpenUSD's exported targets, so any usage requirements those targets carry, such as the distribution's own Python linkage, reach both the SDK and its consumers. Each `usdex::usd::<library>` target wraps OpenUSD's target of the same name, and MaterialX comes from its own package, so the `usdex::materialx::<library>` targets aren't created. The installed SDK package records the choice, so `find_package(usdex)` finds OpenUSD the same way.
+
+These options control what the build installs and how strictly it compiles. Each one defaults to the complete runtime tree that NVIDIA ships:
+
+- `USDEX_WARNINGS_AS_ERRORS` (`ON`) treats compiler warnings as errors in the SDK's own sources. Distributions that build with newer compilers than the SDK is tested with can turn it off, and the warnings are still reported.
+- `USDEX_INSTALL_DEV_TOOLS` (`ON`) installs the `dev/tools` that [`install_usdex`](./devtools.md#install_usdex) runs from. They are not part of the `find_package(usdex)` package.
+- `USDEX_INSTALL_TESTS` (`ON`) installs `test_usdex_core` to `bin/` when `USDEX_BUILD_TESTS` is `ON`. The suite is registered with CTest either way, so `ctest --test-dir build` runs it from the build tree before installing.
+- `USDEX_INSTALL_SCHEMA_DEV_LAUNCHER` (`ON`) installs the `usdexGenSchema` launcher to `bin/` alongside the Python bindings. The launcher sets the Python and library search paths itself. A distribution whose interpreter already finds the `usdex` modules can turn it off and generate its own entry point for `usdex.schema_dev._GenSchema:main`, as the wheel does.
 
 ```{eval-rst}
 .. note::
