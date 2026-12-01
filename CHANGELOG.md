@@ -124,7 +124,7 @@
 ### Runtime Deps
 
 - Python 3.14.10, 3.13.18, 3.12.16 (default), 3.11.18, 3.10.22
-- usd-validation-nvidia 1.24.0rc11 and usd-validate 1.24.0rc11 (test only)
+- usd-validation-nvidia 1.24.0rc12 and usd-validate 1.24.0rc12 (test only)
 
 ### Dev Tools
 
