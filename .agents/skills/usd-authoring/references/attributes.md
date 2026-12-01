@@ -31,6 +31,8 @@ An empty / invalid sentinel value also blocks the attribute. To drop an opinion 
 
 This is most valuable with codeless schemas, which generate no accessors or token constants — there is no `CreateFooAttr()` to call, so the alternative is a raw `prim.GetAttribute(name).Set(value)` that cannot see the fallback.
 
+Binaryless schemas (`usdexGenerateBinarylessAPI = true`) generate accessors & tokens as codeful schemas do; use their `Create<Name>Attr(value, writeSparsely=True)` to leave fallback values unauthored, as with a codeful schema.
+
 ## Anti-patterns
 
 | Don't | Do |

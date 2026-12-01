@@ -69,6 +69,10 @@ JINJA2_REQUIRED = (
     "usdexGenSchema requires Jinja2 to generate schemas. When using the usd-exchange wheel, install it with "
     "`pip install usd-exchange[schema-dev]`, or provide your own Jinja2 runtime."
 )
+BINARYLESS_HELP = (
+    "For a codeless schema whose GLOBAL customData also sets usdexGenerateBinarylessAPI = true, it generates a binaryless schema: "
+    "a Python package & C++ headers that match a codeful schema's API, without compiled code."
+)
 # as the usdGenSchema script runs, which sets the environment variable before it imports OpenUSD
 USD_GEN_SCHEMA = (
     "import os, runpy, sys; os.environ['USD_DISABLE_PRIM_DEFINITIONS_FOR_USDGENSCHEMA'] = '1'; sys.argv[0] = 'usdGenSchema'; "
@@ -334,7 +338,7 @@ class GenerateSchemasTestCase(usdex.test.TestCase):
         result = self.usdexGenSchema("--help")
         self.assertSucceeded(result)
         header, _, usage = result.stdout.partition("\n\n")
-        self.assertEqual(header, expectedVersion())
+        self.assertEqual(header.splitlines(), [expectedVersion(), BINARYLESS_HELP])
         # the usage lists the default templates paths, whose case can differ on Windows
         self.assertEqual(os.path.normcase(usage), os.path.normcase(self.usdGenSchema("--help").stdout))
 
@@ -380,8 +384,8 @@ class GenSchemaWithoutJinja2TestCase(usdex.test.TestCase):
     def assertHelp(self, result):
         self.assertEqual(result.returncode, 0, result.stderr)
         lines = result.stdout.splitlines()
-        self.assertEqual(lines[:3], [expectedVersion(), JINJA2_REQUIRED, ""])
-        self.assertTrue(lines[3].startswith("usage: usdGenSchema "), lines[3])
+        self.assertEqual(lines[:4], [expectedVersion(), BINARYLESS_HELP, JINJA2_REQUIRED, ""])
+        self.assertTrue(lines[4].startswith("usage: usdGenSchema "), lines[4])
         self.assertIn("--validate", result.stdout)
 
     def testMissingJinja2(self):

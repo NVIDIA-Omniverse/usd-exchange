@@ -45,6 +45,7 @@ option(USDEX_BUILD_TESTS "Build the OpenUSD Exchange SDK C++ tests (requires cxx
 option(USDEX_WARNINGS_AS_ERRORS "Treat compiler warnings as errors when building the OpenUSD Exchange SDK" ON)
 option(USDEX_INSTALL_TESTS "Install the C++ test executable when USDEX_BUILD_TESTS is ON" ON)
 option(USDEX_INSTALL_DEV_TOOLS "Install the dev/tools used to run install_usdex" ON)
+option(USDEX_BUILD_SCHEMA_DEV "Build the usdex.schema_dev Python module, its usdexGenSchema launcher & their tests with the Python bindings" ON)
 option(USDEX_INSTALL_SCHEMA_DEV_LAUNCHER "Install the usdexGenSchema launcher with the Python bindings" ON)
 
 # ---------------------------------------------------------------------------- generated headers (Version.h / Feature.h / version.rc)
@@ -221,10 +222,13 @@ if(USDEX_BUILD_PYTHON_BINDINGS)
     # pure-python usdex.test module (no compiled component)
     file(GLOB USDEX_TEST_PY CONFIGURE_DEPENDS source/test/python/*.py)
     install(FILES ${USDEX_TEST_PY} DESTINATION ${USDEX_INSTALL_PYTHONDIR}/usdex/test)
+endif()
 
+if(USDEX_BUILD_PYTHON_BINDINGS AND USDEX_BUILD_SCHEMA_DEV)
     # pure-python usdex.schema_dev module (no compiled component)
     file(GLOB USDEX_SCHEMA_DEV_PY CONFIGURE_DEPENDS source/schema_dev/python/*.py)
     install(FILES ${USDEX_SCHEMA_DEV_PY} DESTINATION ${USDEX_INSTALL_PYTHONDIR}/usdex/schema_dev)
+    install(DIRECTORY source/schema_dev/python/binarylessTemplates DESTINATION ${USDEX_INSTALL_PYTHONDIR}/usdex/schema_dev)
 
     # the usdexGenSchema launcher for native runtimes; the wheel generates its own from [project.scripts], as can any
     # distribution that puts the python modules on its interpreter's path (usdex.schema_dev._GenSchema:main)
@@ -313,6 +317,137 @@ if(USDEX_BUILD_TESTS)
         endforeach()
         set_tests_properties(test_usdex_core PROPERTIES ENVIRONMENT_MODIFICATION "${_usdex_test_env}")
     endif()
+endif()
+
+# ---------------------------------------------------------------------------- binaryless schema parity tests (doctest)
+# The same tests build against the binaryless & codeful variants of the parity test schema, which usdexGenSchema generates
+# at configure time with the OpenUSD it builds against. Generating requires the OpenUSD Python modules & Jinja2, which
+# USDEX_SCHEMA_DEV_PYTHONPATH provides. Everything installs to bin/test_usdex_parity, which CI keeps between its build &
+# test jobs.
+set(USDEX_SCHEMA_DEV_PYTHONPATH "" CACHE STRING "The Python paths of Jinja2, for generating the parity test schema")
+if(USDEX_BUILD_TESTS AND USDEX_BUILD_PYTHON_BINDINGS AND USDEX_BUILD_SCHEMA_DEV AND NOT EMSCRIPTEN AND NOT USDEX_SCHEMA_DEV_PYTHONPATH)
+    message(STATUS "Skipping the binaryless schema parity tests, as USDEX_SCHEMA_DEV_PYTHONPATH does not provide Jinja2")
+elseif(USDEX_BUILD_TESTS AND USDEX_BUILD_PYTHON_BINDINGS AND USDEX_BUILD_SCHEMA_DEV AND NOT EMSCRIPTEN)
+    set(_usdex_parity_data "${CMAKE_CURRENT_SOURCE_DIR}/source/schema_dev/tests/data/binaryless")
+    set(_usdex_parity_test "${CMAKE_CURRENT_SOURCE_DIR}/source/schema_dev/tests/doctest/testParitySchema.cpp")
+    set(_usdex_parity_generated "${CMAKE_CURRENT_BINARY_DIR}/parity")
+    set(_usdex_parity_dir "${CMAKE_INSTALL_BINDIR}/test_usdex_parity")
+    set(_usdex_parity_usd_libs arch gf plug sdf tf usd usdGeom vt)
+
+    file(GLOB _usdex_parity_inputs
+        "${_usdex_parity_data}/schema.usda"
+        "${_usdex_parity_data}/derived.usda"
+        "${_usdex_parity_data}/generate.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/source/schema_dev/python/*.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/source/schema_dev/python/binarylessTemplates/*"
+    )
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_usdex_parity_inputs})
+    if(WIN32)
+        set(_usdex_parity_sep ";")
+        set(_usdex_parity_library_var PATH)
+    else()
+        set(_usdex_parity_sep ":")
+        set(_usdex_parity_library_var LD_LIBRARY_PATH)
+    endif()
+    get_filename_component(_usdex_parity_python_dir "${Python3_EXECUTABLE}" DIRECTORY)
+    set(_usdex_parity_library_dirs "${_usdex_parity_python_dir}" "${_usdex_parity_python_dir}/lib" ${Python3_RUNTIME_LIBRARY_DIRS})
+    foreach(_root IN ITEMS "${USDEX_USD_ROOT}" "${USDEX_TBB_ROOT}" "${USDEX_MATERIALX_ROOT}")
+        if(_root)
+            list(APPEND _usdex_parity_library_dirs "${_root}/lib" "${_root}/bin")
+        endif()
+    endforeach()
+    list(JOIN _usdex_parity_library_dirs "${_usdex_parity_sep}" _usdex_parity_library_path)
+    list(JOIN USDEX_SCHEMA_DEV_PYTHONPATH "${_usdex_parity_sep}" _usdex_parity_python_path)
+    if(USDEX_USD_ROOT)
+        string(PREPEND _usdex_parity_python_path "${USDEX_USD_ROOT}/lib/python${_usdex_parity_sep}")
+    endif()
+    # derived: a binaryless library whose schema inherits from one of the binaryless variant's
+    set(_usdex_parity_variants binaryless codeful derived)
+    set(_usdex_parity_libraries usdexParity usdexParity usdexParityDerived)
+    set(_usdex_parity_saved_python_path "$ENV{PYTHONPATH}")
+    set(_usdex_parity_saved_library_path "$ENV{${_usdex_parity_library_var}}")
+    set(ENV{PYTHONPATH} "${_usdex_parity_python_path}")
+    set(ENV{${_usdex_parity_library_var}} "${_usdex_parity_library_path}${_usdex_parity_sep}$ENV{${_usdex_parity_library_var}}")
+    foreach(_variant _library IN ZIP_LISTS _usdex_parity_variants _usdex_parity_libraries)
+        file(REMOVE_RECURSE "${_usdex_parity_generated}/${_variant}")
+        execute_process(
+            COMMAND "${Python3_EXECUTABLE}" "${_usdex_parity_data}/generate.py" ${_variant} "${_usdex_parity_generated}/${_variant}/${_library}"
+            RESULT_VARIABLE _usdex_parity_result
+            OUTPUT_VARIABLE _usdex_parity_output
+            ERROR_VARIABLE _usdex_parity_output
+        )
+        if(NOT _usdex_parity_result EQUAL 0)
+            message(FATAL_ERROR "Failed to generate the ${_variant} parity test schema:\n${_usdex_parity_output}")
+        endif()
+    endforeach()
+    set(ENV{PYTHONPATH} "${_usdex_parity_saved_python_path}")
+    set(ENV{${_usdex_parity_library_var}} "${_usdex_parity_saved_library_path}")
+
+    # binaryless: the generated headers, and nothing but the OpenUSD libraries the tests use, with the SDK's own warnings
+    # with the derived library's tests too, which have no codeful variant
+    set(_usdex_parity_binaryless "${_usdex_parity_generated}/binaryless/usdexParity")
+    set(_usdex_parity_derived "${_usdex_parity_generated}/derived/usdexParityDerived")
+    add_executable(test_usdex_binaryless ${_usdex_parity_test})
+    set_target_properties(test_usdex_binaryless PROPERTIES INSTALL_RPATH "${USDEX_RPATH_ORIGIN}/../../${CMAKE_INSTALL_LIBDIR}")
+    target_include_directories(test_usdex_binaryless PRIVATE "${_usdex_parity_generated}/binaryless" "${_usdex_parity_generated}/derived")
+    target_include_directories(test_usdex_binaryless SYSTEM PRIVATE "${USDEX_DOCTEST_INCLUDE_DIR}")
+    target_compile_definitions(test_usdex_binaryless PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS "USDEX_PARITY_PLUGIN_DIR=\"binaryless\""
+        "USDEX_PARITY_DERIVED_PLUGIN_DIR=\"derived\"")
+    target_link_libraries(test_usdex_binaryless PRIVATE usdex_build_options usdex_sdk_build_options usdex_usd_headers)
+    usdex_target_link_usd(test_usdex_binaryless ${_usdex_parity_usd_libs})
+    install(TARGETS test_usdex_binaryless RUNTIME DESTINATION "${_usdex_parity_dir}")
+    install(FILES "${_usdex_parity_binaryless}/plugInfo.json" "${_usdex_parity_binaryless}/generatedSchema.usda"
+        DESTINATION "${_usdex_parity_dir}/binaryless")
+    install(FILES "${_usdex_parity_derived}/plugInfo.json" "${_usdex_parity_derived}/generatedSchema.usda"
+        DESTINATION "${_usdex_parity_dir}/derived")
+
+    # codeful: the schema library & its Python module, built as a codeful schema's own build would
+    set(_usdex_parity_codeful "${_usdex_parity_generated}/codeful/usdexParity")
+    file(GLOB _usdex_parity_library_sources "${_usdex_parity_codeful}/*.cpp")
+    file(GLOB _usdex_parity_wrap_sources "${_usdex_parity_codeful}/wrap*.cpp")
+    list(REMOVE_ITEM _usdex_parity_library_sources ${_usdex_parity_wrap_sources})
+    set(_usdex_parity_package_definitions MFB_PACKAGE_NAME=usdexParity MFB_ALT_PACKAGE_NAME=usdexParity MFB_PACKAGE_MODULE=UsdexParity)
+
+    add_library(usdexParity SHARED ${_usdex_parity_library_sources} "${_usdex_parity_data}/codeful/moduleDeps.cpp")
+    set_target_properties(usdexParity PROPERTIES INSTALL_RPATH "${USDEX_RPATH_ORIGIN}/../../${CMAKE_INSTALL_LIBDIR}")
+    target_include_directories(usdexParity PUBLIC "${_usdex_parity_generated}/codeful")
+    target_compile_definitions(usdexParity PRIVATE USDEXPARITY_EXPORTS ${_usdex_parity_package_definitions})
+    target_link_libraries(usdexParity PRIVATE usdex_build_options usdex_usd_headers)
+    usdex_target_link_usd(usdexParity ${_usdex_parity_usd_libs})
+    # beside the executable that links it on every platform, so that its plugin loads the same library
+    install(TARGETS usdexParity LIBRARY DESTINATION "${_usdex_parity_dir}" RUNTIME DESTINATION "${_usdex_parity_dir}")
+
+    # the plugInfo.json placeholders that a codeful schema's build fills, here relative to bin/test_usdex_parity/codeful
+    file(READ "${_usdex_parity_codeful}/plugInfo.json" _usdex_parity_plug_info)
+    string(REPLACE "@PLUG_INFO_LIBRARY_PATH@" "../$<TARGET_FILE_NAME:usdexParity>" _usdex_parity_plug_info "${_usdex_parity_plug_info}")
+    string(REPLACE "@PLUG_INFO_RESOURCE_PATH@" "." _usdex_parity_plug_info "${_usdex_parity_plug_info}")
+    string(REPLACE "@PLUG_INFO_ROOT@" "." _usdex_parity_plug_info "${_usdex_parity_plug_info}")
+    file(GENERATE OUTPUT "${_usdex_parity_generated}/codeful/plugInfo.json" CONTENT "${_usdex_parity_plug_info}")
+    install(FILES "${_usdex_parity_generated}/codeful/plugInfo.json" "${_usdex_parity_codeful}/generatedSchema.usda"
+        DESTINATION "${_usdex_parity_dir}/codeful")
+
+    add_executable(test_usdex_codeful ${_usdex_parity_test})
+    set_target_properties(test_usdex_codeful PROPERTIES INSTALL_RPATH "${USDEX_RPATH_ORIGIN};${USDEX_RPATH_ORIGIN}/../../${CMAKE_INSTALL_LIBDIR}")
+    target_include_directories(test_usdex_codeful SYSTEM PRIVATE "${USDEX_DOCTEST_INCLUDE_DIR}")
+    target_compile_definitions(test_usdex_codeful PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS "USDEX_PARITY_PLUGIN_DIR=\"codeful\"")
+    target_link_libraries(test_usdex_codeful PRIVATE usdex_build_options usdex_usd_headers usdexParity)
+    usdex_target_link_usd(test_usdex_codeful ${_usdex_parity_usd_libs})
+    install(TARGETS test_usdex_codeful RUNTIME DESTINATION "${_usdex_parity_dir}")
+
+    Python3_add_library(usdexParity_python MODULE ${_usdex_parity_wrap_sources} "${_usdex_parity_data}/codeful/module.cpp")
+    # bin/test_usdex_parity/codeful/UsdexParity: the schema library is in bin/test_usdex_parity & the OpenUSD libraries in lib/
+    set_target_properties(usdexParity_python PROPERTIES OUTPUT_NAME _usdexParity
+        INSTALL_RPATH "${USDEX_RPATH_ORIGIN}/../..;${USDEX_RPATH_ORIGIN}/../../../../${CMAKE_INSTALL_LIBDIR}")
+    target_compile_definitions(usdexParity_python PRIVATE ${_usdex_parity_package_definitions})
+    target_include_directories(usdexParity_python PRIVATE "${_usdex_parity_codeful}")
+    target_link_libraries(usdexParity_python PRIVATE usdex_build_options usdex_usd_headers usdexParity)
+    usdex_target_link_usd(usdexParity_python ${_usdex_parity_usd_libs} python)
+    install(TARGETS usdexParity_python LIBRARY DESTINATION "${_usdex_parity_dir}/codeful/UsdexParity" RUNTIME DESTINATION "${_usdex_parity_dir}/codeful/UsdexParity")
+    install(FILES "${_usdex_parity_data}/codeful/__init__.py" DESTINATION "${_usdex_parity_dir}/codeful/UsdexParity")
+
+    # after the SDK's own targets, as compiling both at once exhausts the memory of CI's build containers
+    add_dependencies(test_usdex_binaryless usdex_core usdex_rtx usdex_core_python usdex_rtx_python test_usdex_core)
+    add_dependencies(usdexParity usdex_core usdex_rtx usdex_core_python usdex_rtx_python test_usdex_core)
 endif()
 
 # the packman config shipped in dev/ so consumers can fetch the runtime deps install_usdex needs

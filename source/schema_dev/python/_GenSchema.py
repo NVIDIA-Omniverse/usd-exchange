@@ -17,6 +17,8 @@ import types
 from typing import Optional, Sequence, Union
 from unittest import mock
 
+from . import _Binaryless
+
 _PROGRAM = "usdexGenSchema"
 
 _JINJA2_REQUIRED = (
@@ -43,6 +45,12 @@ def _version() -> str:
 
     usdVersion = ".".join(str(part) for part in Usd.GetVersion())
     return f"{_PROGRAM} runs usdGenSchema from OpenUSD {usdVersion}."
+
+
+_BINARYLESS_HELP = (
+    f"For a codeless schema whose GLOBAL customData also sets {_Binaryless.KEY} = true, it generates a binaryless schema: "
+    "a Python package & C++ headers that match a codeful schema's API, without compiled code."
+)
 
 
 def _hasJinja2() -> bool:
@@ -81,6 +89,7 @@ class _Codeless:
     def __init__(self):
         self.active = False
         self.unfilledPlugInfo = None
+        self.binaryless: Optional[argparse.Namespace] = None
 
     def prepare(self, options: argparse.Namespace):
         """Fill the plugInfo.json placeholders before usdGenSchema updates it, so that usdGenSchema writes the result"""
@@ -91,9 +100,28 @@ class _Codeless:
         globalPrim = layer.GetPrimAtPath("/GLOBAL") if layer else None
         customData = dict(globalPrim.customData) if globalPrim else {}
         libraryName = customData.get("libraryName")
+        if _Binaryless.isRequested(customData) and not customData.get("skipCodeGeneration", False):
+            # stock usdGenSchema ignores the key, so implying skipCodeGeneration would make the schema codeful with it
+            print(
+                f"Error: binaryless schemas are codeless. Set skipCodeGeneration = true beside {_Binaryless.KEY} in the GLOBAL customData "
+                f"of {options.schemaPath}.",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
+        if _Binaryless.isRequested(customData) and options.namespace:
+            # a C++ class defines its TfType by its namespaced name, which would not match the TfType names usdGenSchema declares
+            print(
+                "Error: binaryless schemas do not support --namespace, as their C++ classes' TfTypes would not match the TfType names in "
+                "plugInfo.json. OpenUSD's codeful schemas have the same limitation: "
+                "https://github.com/PixarAnimationStudios/OpenUSD/issues/566 & https://github.com/PixarAnimationStudios/OpenUSD/issues/1109",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
         if not customData.get("skipCodeGeneration", False) or not libraryName:
             return
         self.active = True
+        if _Binaryless.isRequested(customData):
+            self.binaryless = options
 
         codeGenPath = os.path.abspath(options.codeGenPath)
         plugInfoPath = os.path.join(codeGenPath, "plugInfo.json")
@@ -190,6 +218,7 @@ def _genSchema(args: Sequence[str]) -> int:
 
     if "-h" in args or "--help" in args:
         print(_version())
+        print(_BINARYLESS_HELP)
         if not hasJinja2:
             print(_JINJA2_REQUIRED)
         print()
@@ -203,6 +232,13 @@ def _genSchema(args: Sequence[str]) -> int:
     if code == 0 and codeless.unfilledPlugInfo:
         print(f"Error: validation failed, {codeless.unfilledPlugInfo} contains placeholders. Please rerun {_PROGRAM}.", file=sys.stderr)
         return 1
+    if code == 0 and codeless.binaryless:
+        options = codeless.binaryless
+        try:
+            _Binaryless.generate(options.schemaPath, options.codeGenPath, options.validate, options.quiet)
+        except _Binaryless.Error as error:
+            print(error, file=sys.stderr)
+            return 1
     return code
 
 
@@ -228,6 +264,9 @@ def genSchema(
 
     As ``usdGenSchema`` requires, it generates in a process of its own, whose output it writes to ``sys.stdout`` & ``sys.stderr``.
 
+    For a codeless schema that also sets ``usdexGenerateBinarylessAPI = true`` in its ``GLOBAL`` customData, it also generates the Python
+    module & C++ headers of a binaryless schema.
+
     Args:
 
         schemaPath: The ``schema.usda`` file that defines the schema classes. Defaults to ``./schema.usda``.
@@ -235,7 +274,7 @@ def genSchema(
         validate: Verify that the generated files are current, without changing them (``--validate``).
         quiet: Do not output text while generating (``--quiet``).
         namespace: The C++ namespaces to wrap the generated code of a codeful schema in, from the outermost to the innermost (``--namespace``).
-            Defaults to the OpenUSD namespace.
+            Defaults to the OpenUSD namespace. Binaryless schemas do not support it.
         templatePath: The directory containing the code generation templates (``--templates``). Defaults to the templates bundled with
             OpenUSD.
         headerTerminatorString: The string that ends the generated C++ headers of a codeful schema, after their custom code section

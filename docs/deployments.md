@@ -276,6 +276,7 @@ These options control what the build installs and how strictly it compiles. Each
 - `USDEX_WARNINGS_AS_ERRORS` (`ON`) treats compiler warnings as errors in the SDK's own sources. Distributions that build with newer compilers than the SDK is tested with can turn it off, and the warnings are still reported.
 - `USDEX_INSTALL_DEV_TOOLS` (`ON`) installs the `dev/tools` that [`install_usdex`](./devtools.md#install_usdex) runs from. They are not part of the `find_package(usdex)` package.
 - `USDEX_INSTALL_TESTS` (`ON`) installs `test_usdex_core` to `bin/` when `USDEX_BUILD_TESTS` is `ON`. The suite is registered with CTest either way, so `ctest --test-dir build` runs it from the build tree before installing.
+- `USDEX_BUILD_SCHEMA_DEV` (`ON`) builds the `usdex.schema_dev` module, its `usdexGenSchema` launcher, and their tests alongside the Python bindings. They are only needed to develop schemas, so a distribution can turn it off to leave out all of them.
 - `USDEX_INSTALL_SCHEMA_DEV_LAUNCHER` (`ON`) installs the `usdexGenSchema` launcher to `bin/` alongside the Python bindings. The launcher sets the Python and library search paths itself. A distribution whose interpreter already finds the `usdex` modules can turn it off and generate its own entry point for `usdex.schema_dev._GenSchema:main`, as the wheel does.
 
 ```{eval-rst}
@@ -372,8 +373,12 @@ A codeless schema is data: its `plugInfo.json` and `generatedSchema.usda`. The s
 
 Only the generated files are needed at runtime, so neither the `schema.usda`, `usdexGenSchema`, nor Jinja2 need to be deployed.
 
+### Binaryless Schemas
+
+A [binaryless schema](./schema-development.md#binaryless-schemas) has a codeless plugin, which you deploy with the options above. In addition, Python applications need its generated Python package, and C++ applications need its generated headers when they compile, so there's still nothing to build for each runtime.
+
 ### Codeful Schemas
 
 A codeful schema is a compiled library, with Python bindings, alongside its `plugInfo.json` and `generatedSchema.usda`. Like the OpenUSD Exchange SDK itself, it must be compiled against the exact OpenUSD build, Python version, and platform of each runtime that loads it. See [Does it provide its own OpenUSD runtime?](#does-it-provide-its-own-openusd-runtime) and [Does it provide its own Python runtime?](#does-it-provide-its-own-python-runtime), which apply equally to codeful schemas.
 
-Prefer codeless schemas unless your schema needs custom C++ behavior, as they avoid building & shipping a schema library for each runtime.
+Prefer codeless or binaryless schemas unless your schema needs custom C++ behavior, as they avoid building & shipping a schema library for each runtime.

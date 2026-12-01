@@ -119,6 +119,13 @@ kind = "catch2"
 tests_per_process = 0
 executables = [
 	"$root/_build/$platform/$config/bin/test_usdex_core",
+	# the binaryless & codeful variants of the parity test schema, which must pass the same tests
+	"$root/_build/$platform/$config/bin/test_usdex_parity/test_usdex_binaryless",
+	"$root/_build/$platform/$config/bin/test_usdex_parity/test_usdex_codeful",
+]
+# usd-minimal has no Python, which generating the parity test schema requires
+"token:python_ver==0".executables = [
+	"$root/_build/$platform/$config/bin/test_usdex_core",
 ]
 
 [repo_test.suites.whl]
@@ -170,10 +177,14 @@ license_text = ""
 cpp.files.exclude = [
     "include/usdex/pybind/BindingUtils.h",
     "_*/**",
+    # Jinja templates
+    "source/schema_dev/python/binarylessTemplates/*.h",
 ]
 python.files.exclude."++" = [
     "tools/repoman/pybind11_stubgen.py",
     "_*/**",
+    # Jinja templates. The _utils.py beside them is plain Python, which usdexGenSchema copies as is
+    "source/schema_dev/python/binarylessTemplates/python*.py",
 ]
 python.black.line_length = 150
 python.black.python_version = "py312"

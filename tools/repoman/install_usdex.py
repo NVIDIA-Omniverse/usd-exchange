@@ -545,6 +545,10 @@ def __install(
         # usdex.schema_dev & its launcher; pxr.Usd already provides usdGenSchema & the usd plugin its codegenTemplates
         if installSchemaDevModules:
             __installPythonModule(prebuild_dict["copy"], f"{usd_exchange_path}/python", "usdex/schema_dev", None)
+            # the templates of binaryless schemas
+            prebuild_dict["copy"].append(
+                [f"{usd_exchange_path}/python/usdex/schema_dev/binarylessTemplates", "${install_dir}/python/usdex/schema_dev/binarylessTemplates"]
+            )
             prebuild_dict["copy"].append([f"{usd_exchange_path}/bin/usdexGenSchema*", "${install_dir}/bin"])
 
         # allow for extra user supplied plugins
