@@ -289,6 +289,10 @@ def __install(
         if extraIndex:
             uvInstall += ["--extra-index-url", extraIndex]
         uvInstall.append(f"usd-validation-nvidia=={usd_validation_version}")
+        # Since 1.24, usd-validation-nvidia is a compatibility bridge over the usd-validate distribution, which
+        # provides the implementation. `--no-deps` would otherwise leave it out.
+        if __SemVersion(usd_validation_version) >= __SemVersion("1.24"):
+            uvInstall.append(f"usd-validate=={usd_validation_version}")
         omni.repo.man.run_process(uvInstall, exit_on_error=True)
 
     # Stage Jinja2, which usdexGenSchema requires, beside the validator. Unlike the validator, the runtime tree does not include it,
@@ -533,6 +537,8 @@ def __install(
             __installPythonModule(prebuild_dict["copy"], f"{usd_exchange_path}/python", "usdex/test", None)
             # usd_validation_nvidia is pip-installed above; copy the whole package (the capabilities submodule comes along)
             prebuild_dict["copy"].append([f"{validator_path}/usd_validation_nvidia", "${install_dir}/python/usd_validation_nvidia"])
+            if __SemVersion(usd_validation_version) >= __SemVersion("1.24"):
+                prebuild_dict["copy"].append([f"{validator_path}/usd_validate", "${install_dir}/python/usd_validate"])
             # pxr.UsdValidation is the native framework usd_validation_nvidia's adapters load
             usdModules.append(("pxr/UsdValidation", "_usdValidation"))
 

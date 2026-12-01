@@ -5,6 +5,7 @@ import argparse
 import glob
 import inspect
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -16,7 +17,8 @@ import toml
 
 
 def __version_tuple(version: str) -> tuple:
-    return tuple(int(part) for part in version.split("."))
+    # Keep the leading digits of each part, so that a pre-release compares as its release
+    return tuple(int(re.match(r"\d*", part).group() or 0) for part in version.split("."))
 
 
 def __is_elf(path: str) -> bool:
