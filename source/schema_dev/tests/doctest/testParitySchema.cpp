@@ -28,6 +28,8 @@
 #define DOCTEST_CONFIG_IMPLEMENT // we will be supplying main()
 #include <doctest/doctest.h>
 
+#include <cstdio>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -45,7 +47,12 @@ int main(int argc, char** argv)
 
     doctest::Context context;
     context.applyCommandLine(argc, argv);
-    return context.run();
+    int result = context.run();
+    // OpenUSD's worker threads can outlive main(), and with the Windows debug CRT, the process can then end during its
+    // shutdown before the CRT flushes stdout, which would lose the output that repo_test parses
+    std::cout.flush();
+    std::fflush(stdout);
+    return result;
 }
 
 TEST_CASE("TfTypes")
