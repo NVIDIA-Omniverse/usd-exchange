@@ -39,7 +39,7 @@ if not "%USDEX_UV_EXTRA_INDEX_URL%"=="" (
 REM Pin the extras' dependencies when requested, otherwise they resolve to the newest releases the extras accept
 set VALIDATOR=
 if not "%USDEX_USD_VALIDATION_VERSION%"=="" (
-    set VALIDATOR="usd-validation-nvidia==%USDEX_USD_VALIDATION_VERSION%"
+    set VALIDATOR="usd-validation-nvidia==%USDEX_USD_VALIDATION_VERSION%" "usd-validate==%USDEX_USD_VALIDATION_VERSION%"
 )
 set JINJA2=
 if not "%USDEX_JINJA2_VERSION%"=="" (

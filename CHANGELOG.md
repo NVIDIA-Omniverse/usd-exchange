@@ -106,10 +106,11 @@
 - Updated the OpenUSD builds for every flavor to remove build-machine `RUNPATH` entries on Linux
   - The `usd-minimal` flavors now load from one directory alongside oneTBB & MaterialX without `LD_LIBRARY_PATH`
 - Changed the wheel's `test` extra to require the oldest supported `usd-validation-nvidia`, rather than the version the SDK is tested against
+  - It requires `usd-validation-nvidia` 1.24 or newer within the same major version. From 1.24, `usd-validation-nvidia` is a compatibility bridge over the `usd-validate` distribution, so `usdex.test` runs the rules that other packages register with `usd-validate`. With an older release they would be installed as separate validation frameworks
+  - 1.24 adds rules to the default `Basic` category, such as attribute hard limits & allowed tokens, so assets which previously passed `assertIsValidUsd` may report new issues
+  - The `whl` test suite now runs against that minimum, while the `main` test suite runs against the pinned version
 - Updated the OpenUSD builds for every flavor to reject USDC files older than Crate Version 0.4.0, as OpenUSD 26.11 does
   - This applies to the official packages & wheels. Builds from source against your own OpenUSD older than 26.11 still read these files
-  - It still accepts `usd-validation-nvidia` 1.22.0 and newer within the same major version, so updating the validator is optional
-  - The `whl` test suite now runs against that minimum, while the `main` test suite runs against the pinned version
 
 ## Documentation
 
@@ -123,7 +124,7 @@
 ### Runtime Deps
 
 - Python 3.14.10, 3.13.18, 3.12.16 (default), 3.11.18, 3.10.22
-- usd-validation-nvidia 1.23.0 (test only)
+- usd-validation-nvidia 1.24.0rc11 and usd-validate 1.24.0rc11 (test only)
 
 ### Dev Tools
 

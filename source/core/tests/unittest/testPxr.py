@@ -199,17 +199,29 @@ print(buffer.value)
             self.assertTrue(hasattr(UsdProfiles, "ClaimsAPI"))
             self.assertTrue(hasattr(UsdProfiles, "ProfileRegistry"))
 
-    def testValidatorPluginsImplemented(self):
+    def testValidatorAdaptersRun(self):
         try:
             import usd_validation_nvidia
-            from pxr import UsdValidation
+            from pxr import Usd, UsdValidation
         except ImportError:
             self.skipTest("usd_validation_nvidia / pxr.UsdValidation not available")
         self.assertTrue(hasattr(UsdValidation, "ValidationRegistry"))
         engine = usd_validation_nvidia.ValidationEngine(init_rules=True)
-        adapters = [r for r in engine.rules if issubclass(r, usd_validation_nvidia.UsdValidatorAdapter)]
+        # The engine skips rules with a matching skip condition, such as adapters whose native validator this OpenUSD lacks
+        adapters = [
+            r for r in engine.rules if issubclass(r, usd_validation_nvidia.UsdValidatorAdapter) and not usd_validation_nvidia.skip_condition(r)
+        ]
         self.assertTrue(adapters, "no UsdValidatorAdapter rules registered")
-        self.assertTrue(all(r.is_implemented() for r in adapters))
+        # An adapter runs the native UsdValidation validator when OpenUSD registers it, and otherwise its Python fallback
+        # if it has one. It raises only when it has neither, which means a native validator plugin is missing.
+        stage = Usd.Stage.CreateInMemory()
+        prim = stage.DefinePrim("/World", "Xform")
+        for rule in adapters:
+            with self.subTest(rule=rule.__name__):
+                checker = rule(verbose=False, consumerLevelChecks=False, assetLevelChecks=True)
+                checker.CheckStage(stage)
+                checker.CheckLayer(stage.GetRootLayer())
+                checker.CheckPrim(prim)
 
     def testNativeValidatorsProvidedByUvn(self):
         try:

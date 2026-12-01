@@ -102,6 +102,7 @@ These licenses pertain to the `usdex.test` python module, which is based on pyth
 - OpenUSD Exchange :ref:`(jump to license) <usdexlicense>`
 - OpenUSD `(jump to license) <openusd LICENSE_>`_
 - USD Validation (NVIDIA) :ref:`(jump to license) <validatorlicense>`
+- USD Validate :ref:`(jump to license) <usdvalidatelicense>`
 - TBB `(jump to license) <onetbb LICENSE_>`_
 - MaterialX `(jump to license) <materialx LICENSE_>`_
 - Python `(jump to license) <python LICENSE_>`_
@@ -151,6 +152,18 @@ usd-validation-nvidia License
 .. dropdown:: usd-validation-nvidia License
 
    .. literalinclude:: ${validator_license}
+      :language: text
+```
+
+```{eval-rst}
+.. _usdvalidatelicense:
+
+usd-validate License
+--------------------
+
+.. dropdown:: usd-validate License
+
+   .. literalinclude:: ${usd_validate_license}
       :language: text
 ```
 

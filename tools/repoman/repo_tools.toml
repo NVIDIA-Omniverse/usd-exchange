@@ -32,7 +32,7 @@ python_ver = ""
 # Sets the pinned version of the usd-validation-nvidia PyPI package, which provides the asset validator used by usdex.test.
 #
 # This is the version the `main` test suite runs against. The wheel accepts older releases, see `repo_py_package.usd_validation_min_version`.
-usd_validation_version = "1.23.0"
+usd_validation_version = "1.24.0rc11"
 
 # Sets the pinned version of the jinja2 PyPI package, which usdexGenSchema requires, staged by `--install-schema-dev`.
 #
@@ -115,10 +115,11 @@ install_dir = "$root/_build/packages"
 auditwheel_version = "6.8.2"
 patchelf_version = "0.17.2.4"
 
-# Sets the oldest usd-validation-nvidia release accepted by the wheel's `test` extra. The `whl` test suite runs against it.
+# Sets the oldest usd-validation-nvidia release accepted by the wheel's `test` extra. The `whl` test suite runs against it,
+# with usd-validate at the same version.
 #
 # Raise this only when usdex.test requires a newer release, not whenever `repo_install_usdex.usd_validation_version` is updated.
-usd_validation_min_version = "1.22.0"
+usd_validation_min_version = "1.24.0rc11"
 
 # Sets the oldest Jinja2 release accepted by the wheel's `schema-dev` extra, which usdexGenSchema requires. The `schema_dev_whl` test suite runs against it.
 #

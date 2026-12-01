@@ -39,7 +39,7 @@ fi
 # Pin the extras' dependencies when requested, otherwise they resolve to the newest releases the extras accept
 PINS=()
 if [ -n "$USDEX_USD_VALIDATION_VERSION" ]; then
-    PINS+=("usd-validation-nvidia==$USDEX_USD_VALIDATION_VERSION")
+    PINS+=("usd-validation-nvidia==$USDEX_USD_VALIDATION_VERSION" "usd-validate==$USDEX_USD_VALIDATION_VERSION")
 fi
 if [ -n "$USDEX_JINJA2_VERSION" ]; then
     PINS+=("jinja2==$USDEX_JINJA2_VERSION")
