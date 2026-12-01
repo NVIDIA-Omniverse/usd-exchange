@@ -249,7 +249,8 @@ class _Generator:
         import jinja2
         from pxr import Sdf
 
-        env = jinja2.Environment(loader=jinja2.FileSystemLoader(_TEMPLATES), trim_blocks=True)
+        # the templates generate C++ & Python, which HTML escaping would corrupt, so only HTML & XML templates would be escaped
+        env = jinja2.Environment(loader=jinja2.FileSystemLoader(_TEMPLATES), trim_blocks=True, autoescape=jinja2.select_autoescape())
         env.globals.update(
             Camel=self._gen._CamelCase,
             Proper=self._gen._ProperCase,
