@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
-//
+
 // The library dependencies of the codeful parity test schema, as usdInitSchema provides them for a codeful schema
 
-#include "pxr/pxr.h"
 #include "pxr/base/tf/registryManager.h"
 #include "pxr/base/tf/scriptModuleLoader.h"
 #include "pxr/base/tf/token.h"
+#include "pxr/pxr.h"
 
 #include <vector>
 
