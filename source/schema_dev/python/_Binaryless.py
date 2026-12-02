@@ -63,7 +63,7 @@ class _Writer:
         if content and not content.endswith("\n"):
             content += "\n"
         if os.path.exists(filePath):
-            with open(filePath) as f:
+            with open(filePath, encoding="utf-8") as f:
                 existing = f.read()
             if existing == content:
                 self.log(f"\tunchanged {filePath}")
@@ -74,7 +74,7 @@ class _Writer:
                 raise Error(f"Error: validation failed, diffs found. Please rerun {PROGRAM}.")
         elif self._validate:
             raise Error(f"Error: validation failed, file {fileName} does not exist. Please rerun {PROGRAM}.")
-        with open(filePath, "w") as f:
+        with open(filePath, "w", encoding="utf-8") as f:
             f.write(content)
         self.log(f"\t    wrote {filePath}")
 
@@ -318,7 +318,7 @@ class _Generator:
         package = self.pythonPackage
         writer.write(f"{package}/__init__.py", env.get_template("pythonInit.py").render(classes=self.classes, modules=self.pythonModules))
         writer.write(f"{package}/tokens.py", env.get_template("pythonTokens.py").render(tokens=self.tokens))
-        with open(os.path.join(_TEMPLATES, f"{_HELPER}.py")) as f:
+        with open(os.path.join(_TEMPLATES, f"{_HELPER}.py"), encoding="utf-8") as f:
             helper = f.read()
         # without the SDK's own license header, as the generated package belongs to the schema, whose license header covers it
         helper = helper[helper.index('"""') :]

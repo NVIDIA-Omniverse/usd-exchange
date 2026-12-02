@@ -40,6 +40,16 @@ _DISABLE_PRIM_DEFINITIONS = "USD_DISABLE_PRIM_DEFINITIONS_FOR_USDGENSCHEMA"
 _MAIN = "import sys; from usdex.schema_dev._GenSchema import main; sys.exit(main())"
 
 
+def _openUtf8(file, mode="r", buffering=-1, encoding=None, *args, **kwargs):
+    """``open``, reading & writing text files in UTF-8 by default, as schema files are, rather than in the encoding of the locale
+
+    usdGenSchema opens the files it reads & generates without an encoding, so on e.g. Windows it cannot write the docs of every schema.
+    """
+    if encoding is None and "b" not in mode:
+        encoding = "utf-8"
+    return open(file, mode, buffering, encoding, *args, **kwargs)
+
+
 def _version() -> str:
     from pxr import Usd
 
@@ -74,12 +84,12 @@ def _jinja2Placeholders() -> dict:
 
 def _readPlugInfo(path: str) -> dict:
     # usdGenSchema writes comments into plugInfo.json, which it strips before parsing
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return json.loads("".join(line for line in f if not line.strip().startswith("#")))
 
 
 def _writePlugInfo(path: str, info: dict):
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(info, f, indent=4)
 
 
@@ -200,7 +210,7 @@ def _runUsdGenSchema(args: Sequence[str], codeless: _Codeless, hasJinja2: bool) 
             # usdGenSchema's driver parses its arguments right before it generates, which is when the codeless conveniences must apply
             stack.enter_context(mock.patch.object(argparse.ArgumentParser, "parse_args", parseArgsThenPrepare))
             stack.enter_context(contextlib.redirect_stdout(stdout))
-            runpy.run_module("pxr.Usd.usdGenSchema", run_name="__main__")
+            runpy.run_module("pxr.Usd.usdGenSchema", init_globals={"open": _openUtf8}, run_name="__main__")
     except SystemExit as exit:
         if exit.code is None:
             return 0
