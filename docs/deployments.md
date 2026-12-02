@@ -220,7 +220,7 @@ usdex_target_link_usd(my_app arch gf sdf tf usd usdGeom)
 
 Add the installed SDK to `CMAKE_PREFIX_PATH`. Provide the dependencies required by the OpenUSD distribution.
 
-A version may be requested, as in `find_package(usdex 3.0.1 REQUIRED)`. The package accepts any release at or above the request that shares its major version, matching the guarantee that the C++ API and the imported target names are stable within a major. A version request says nothing about which OpenUSD or Python the package was built against; those are recorded separately and described below.
+A version may be requested, as in `find_package(usdex 3.1 REQUIRED)`. The package accepts any release at or above the request that shares its major version, matching the guarantee that the C++ API and the imported target names are stable within a major. A version request says nothing about which OpenUSD or Python the package was built against; those are recorded separately and described below.
 
 A Python-enabled OpenUSD distribution requires `Python.h`, because its public headers reach it through `VtValue`. The SDK detects this from the distribution itself and its imported targets supply the Python include path, whether or not the SDK ships bindings. Those headers also reference OpenUSD's Python library (`usd_python`) from every source file that includes them, so `usdex::core` and `usdex::rtx` link it, and executables also link the Python runtime library, even when your code calls no OpenUSD API. Extension modules receive the include path without the runtime library, which they resolve from the interpreter that loads them.
 
