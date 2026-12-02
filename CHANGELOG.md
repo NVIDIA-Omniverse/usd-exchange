@@ -1,10 +1,11 @@
-# 3.1.0dev
+# 3.1.0rc1
 
 ## Core
 
 ### Features
 
 - Added USD 26.11 support
+  - OpenUSD 26.11 does not support Python 3.10, so it has no Python 3.10 flavor
 - Added Python 3.14 support for USD 26.08 & 26.11
 - Added `TextureChannel` overloads of the roughness, metallic, and opacity texture helpers
   - The new `Preview` overloads connect `UsdUVTexture` outputs `r`, `g`, `b`, or `a`
@@ -110,6 +111,7 @@
 - Fixed executables failing to load OpenUSD's Python library when `USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP` is on and the linker drops unreferenced libraries (e.g. `-Wl,--as-needed`)
 - Fixed `-Wsign-conversion` & `-Wunused-but-set-variable` errors when building from source with Clang
 - Fixed compiling against the public headers with Clang when OpenUSD's `PXR_NS` is `pxr`
+- Fixed linking the C++ tests with doctest 2.5 when building from source
 - Fixed building from source with CMake on macOS. macOS is still not an officially supported platform, and no macOS packages or wheels are published
   - Configuring fails if `CMAKE_OSX_DEPLOYMENT_TARGET` is older than the macOS the linked OpenUSD requires
 - Fixed `find_package(usdex)` failing when `USDEX_PYTHON_ROOT` is a virtual environment, which the SDK build already accepted
@@ -133,12 +135,22 @@
 - Added Schemas to the Deployment Guide, covering how to ship codeless & codeful schemas
 - Added the licenses of `usdex.schema_dev` & `usdexGenSchema`, including Jinja2 & MarkupSafe, to the License Notices
 - Added binaryless schemas to the Developing Schemas guide, with Python & C++ examples, and to the Deployment Guide
+- Added a WebAssembly section to the Deployment Guide, which explains how to build the C++ libraries from source with Emscripten & run them in a browser
+- Added a Packaging the SDK for a distribution section to the Deployment Guide, covering `USDEX_USD_USE_PXR_CONFIG` & the options that control what the build installs and how strictly it compiles
+- Added the OpenUSD runtime imported targets & `usdex_get_usd_runtime()` to the Deployment Guide, with an example of installing the runtime
+- Added Crate Version guidance to Authoring USD Data, including the AOUSD Core Specification's minimum version on write
+- Added the `usd-validate` license to the License Notices
 - Fixed the `usd-validation-nvidia` license in the License Notices, which now comes from its package rather than the usd-exchange license
+- Fixed the USD Validation, wheel install check & extra plugin examples in Dev Tools and the Deployment Guide
+- Updated Agent Skills covering OpenUSD 26.11 & Python 3.14, `usdexGenSchema` & binaryless schemas, texture channel selection, animated transforms,
+  Python value types for constant primvars, `usd-validation-nvidia` 1.24, and the CMake runtime targets
 
 ## Dependencies
 
 ### Runtime Deps
 
+- OpenUSD 26.11, 26.08 (default), 25.11, 25.05
+- MaterialX 1.39.5 for USD 26.11 and 26.08, 1.39.3 for USD 25.11 and 25.05
 - Python 3.14.10, 3.13.18, 3.12.16 (default), 3.11.18, 3.10.22
 - usd-validation-nvidia 1.24.0rc12 and usd-validate 1.24.0rc12 (test only)
 
@@ -146,6 +158,8 @@
 
 - CMake 3.21 or newer is required to build from source (previously 3.20)
 - Jinja2 3.1.6 or newer is required to generate schemas with `usdexGenSchema`
+- packman 8.7.4
+- repo_tools (all matching latest public)
 
 # 3.0.1
 
