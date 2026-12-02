@@ -8,6 +8,7 @@ __all__ = [
 import argparse
 import contextlib
 import json
+import locale
 import os
 import re
 import runpy
@@ -38,6 +39,19 @@ _CODELESS_PATHS = {"ResourcePath": "@PLUG_INFO_RESOURCE_PATH@", "Root": "@PLUG_I
 _DISABLE_PRIM_DEFINITIONS = "USD_DISABLE_PRIM_DEFINITIONS_FOR_USDGENSCHEMA"
 
 _MAIN = "import sys; from usdex.schema_dev._GenSchema import main; sys.exit(main())"
+
+
+def _generatorEnvironment() -> dict:
+    """The environment of a process that generates, which imports this module from the paths of this one, in Python's UTF-8 mode
+
+    usdGenSchema reads & writes the generated files in the encoding of the locale, which cannot encode the docs of every schema, e.g. on
+    Windows. Schema files are UTF-8, so the generated files are too.
+    """
+    return dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, sys.path)), PYTHONUTF8="1")
+
+
+def _isUtf8() -> bool:
+    return bool(sys.flags.utf8_mode) or locale.getpreferredencoding(False).replace("-", "").lower() == "utf8"
 
 
 def _version() -> str:
@@ -74,12 +88,12 @@ def _jinja2Placeholders() -> dict:
 
 def _readPlugInfo(path: str) -> dict:
     # usdGenSchema writes comments into plugInfo.json, which it strips before parsing
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return json.loads("".join(line for line in f if not line.strip().startswith("#")))
 
 
 def _writePlugInfo(path: str, info: dict):
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(info, f, indent=4)
 
 
@@ -244,6 +258,8 @@ def _genSchema(args: Sequence[str]) -> int:
 
 def main() -> int:
     """The ``usdexGenSchema`` command line tool, which passes its arguments to ``usdGenSchema`` unchanged"""
+    if not _isUtf8():
+        return subprocess.run([sys.executable, "-c", _MAIN, *sys.argv[1:]], env=_generatorEnvironment()).returncode
     # usdGenSchema sets this before it imports OpenUSD, which is too late once its module is imported from the pxr.Usd package
     os.environ[_DISABLE_PRIM_DEFINITIONS] = "1"
     return _genSchema(sys.argv[1:])
@@ -307,9 +323,10 @@ def genSchema(
     # the schema registry of the process that generates must have no prim definitions, which would break this one
     result = subprocess.run(
         [sys.executable, "-c", _MAIN, *args],
-        env=dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, sys.path))),
+        env=_generatorEnvironment(),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     sys.stdout.write(result.stdout)
     sys.stderr.write(result.stderr)

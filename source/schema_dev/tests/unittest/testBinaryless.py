@@ -98,7 +98,7 @@ class BinarylessTestCase(usdex.test.TestCase):
     def writeSchema(self, schema: str, name: str = "schema.usda") -> pathlib.Path:
         path = self.root / "source" / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(schema)
+        path.write_text(schema, encoding="utf-8")
         return path
 
     def run_python(self, code, *args, env=None):
@@ -166,6 +166,32 @@ class BinarylessTestCase(usdex.test.TestCase):
                     self.usdexGenSchema(self.writeSchema(invalid, "invalid.usda"), self.root / "invalid"),
                     "is not a subdirectory of the output directory. Set usdexHeaderPath",
                 )
+
+    def testNonUtf8Locale(self):
+        # usdGenSchema writes the files in the encoding of the locale, which cannot encode every schema's docs, e.g. on Windows
+        schema = SCHEMA.read_text(encoding="utf-8").replace(
+            'doc = "A double with a fallback."', 'doc = "A double in {-1} ∪ (0, inf), with a fallback."'
+        )
+        self.assertIn("∪", schema)
+        schemaPath = self.writeSchema(schema)
+        env = dict(os.environ, PYTHONUTF8="0", PYTHONCOERCECLOCALE="0", LC_ALL="C", LANG="C")
+        genSchema = (
+            "import sys; from usdex.schema_dev import genSchema; sys.exit(genSchema(sys.argv[1], sys.argv[2], validate=sys.argv[3] == 'validate'))"
+        )
+        runs = {
+            "usdexGenSchema": lambda out, *args: self.run_python(USDEX_GEN_SCHEMA, schemaPath, out, *[f"--{arg}" for arg in args], env=env),
+            "genSchema": lambda out, *args: self.run_python(genSchema, schemaPath, out, *args or [""], env=env),
+        }
+        for name, run in runs.items():
+            with self.subTest(name):
+                out = self.root / name / "usdexParity"
+                self.assertSucceeded(run(out))
+                texts = {path.name: path.read_text(encoding="utf-8") for path in out.rglob("*") if path.suffix in (".usda", ".h", ".py")}
+                # the brief docs of the schema registry, and the full docs of the binaryless API
+                self.assertIn("∪", texts["generatedSchema.usda"])
+                self.assertTrue(any("∪" in text for fileName, text in texts.items() if fileName.endswith(".h")))
+                self.assertTrue(any("∪" in text for fileName, text in texts.items() if fileName.endswith(".py")))
+                self.assertSucceeded(run(out, "validate"))
 
     def testNoLicenseHeader(self):
         # the generated files belong to the schema, so they carry no copyright or license notice of the SDK
