@@ -157,14 +157,27 @@ class BinarylessTestCase(usdex.test.TestCase):
         self.assertEqual(generatedFiles(out), expected)
         self.assertSucceeded(self.usdexGenSchema("--validate", schemaPath, out))
 
-        for headerPath in ("/include", "../include", "include//usdexParity", "include/./usdexParity", "include\\\\usdexParity", "C:/include"):
+        # outside of the output directory, e.g. to keep the headers out of a Python package that holds the plugin
+        outside = SCHEMA.read_text().replace(
+            "bool skipCodeGeneration = true", 'bool skipCodeGeneration = true\n        string usdexHeaderPath = "../include/usdexParity"'
+        )
+        outsidePath = self.writeSchema(outside, "outside.usda")
+        plugin = self.generate(self.root / "outside" / "usdexParity", outsidePath)
+        self.assertEqual(generatedFiles(plugin), (BINARYLESS_FILES - headers) | STOCK_FILES)
+        self.assertEqual(generatedFiles(self.root / "outside" / "include"), {f"usdexParity/{name}" for name in headers})
+        self.assertSucceeded(self.usdexGenSchema("--validate", outsidePath, plugin))
+        # validation covers the headers wherever they are
+        (self.root / "outside" / "include" / "usdexParity" / "tokens.h").unlink()
+        self.assertFailed(self.usdexGenSchema("--validate", outsidePath, plugin), "validation failed, file")
+
+        for headerPath in ("/include", "include//usdexParity", "include/./usdexParity", "include\\\\usdexParity", "C:/include"):
             with self.subTest(headerPath):
                 invalid = SCHEMA.read_text().replace(
                     "bool skipCodeGeneration = true", f'bool skipCodeGeneration = true\n        string usdexHeaderPath = "{headerPath}"'
                 )
                 self.assertFailed(
                     self.usdexGenSchema(self.writeSchema(invalid, "invalid.usda"), self.root / "invalid"),
-                    "is not a subdirectory of the output directory. Set usdexHeaderPath",
+                    "is not a path relative to the output directory. Set usdexHeaderPath",
                 )
 
     def testNoLicenseHeader(self):

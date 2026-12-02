@@ -49,7 +49,7 @@ class _Writer:
             print(message)
 
     def write(self, fileName: str, content: str):
-        filePath = os.path.join(self._codeGenPath, *fileName.split("/"))
+        filePath = os.path.normpath(os.path.join(self._codeGenPath, *fileName.split("/")))
         if not self._validate:
             os.makedirs(os.path.dirname(filePath), exist_ok=True)
         # the schema's documentation keeps the line endings of its schema.usda, which text mode would otherwise double on Windows
@@ -139,12 +139,13 @@ class _Generator:
             raise Error(f"Error: the Python package {packagePath!r} is not a valid Python import path. Set {PACKAGE_KEY} in the GLOBAL customData.")
         # the directory it is generated in, within the package that the rest of its import path names
         self.pythonPackage = packagePath.split(".")[-1]
-        # the subdirectory of the output directory that the headers are generated in, which include each other by their file names
+        # the directory that the headers are generated in, relative to the output directory, which may be outside of it, e.g. to keep them out
+        # of a Python package. The headers include each other by their file names
         self.headerPath = str(customData.get(HEADER_PATH_KEY, ""))
-        if self.headerPath and any(part in ("", ".", "..") or "\\" in part or ":" in part for part in self.headerPath.split("/")):
+        if self.headerPath and any(part in ("", ".") or "\\" in part or ":" in part for part in self.headerPath.split("/")):
             raise Error(
-                f"Error: the header path {self.headerPath!r} is not a subdirectory of the output directory. Set {HEADER_PATH_KEY} in the GLOBAL "
-                "customData to a relative path with '/' separators, e.g. 'include/mySchemas'."
+                f"Error: the header path {self.headerPath!r} is not a path relative to the output directory. Set {HEADER_PATH_KEY} in the GLOBAL "
+                "customData to a relative path with '/' separators, e.g. 'include/mySchemas' or '../include/mySchemas'."
             )
         self.licenseHeader = str(customData.get(LICENSE_HEADER_KEY, ""))
         self.pythonModules = {cls.cppClassName: os.path.splitext(cls.GetHeaderFile())[0] for cls in self.classes}

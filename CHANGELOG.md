@@ -68,7 +68,7 @@
   - A codeless schema opts in with `usdexGenerateBinarylessAPI = true` in its `GLOBAL` customData
   - The Python package is type-annotated & depends only on OpenUSD, and the C++ headers are inline, so they require no schema library
   - The package is named for the library, or by `usdexPythonPackageName`, which can also be its full import path, and has a module for each schema class, a `tokens` module & an `__init__` that imports them all
-  - The headers are written beside the plugin by default. `usdexHeaderPath` can be used to re-locate them to a subdirectory of the output directory
+  - The headers are written beside the plugin by default. `usdexHeaderPath` can be used to re-locate them, relative to the output directory, including outside of it
   - The generated files carry no copyright or license notice. `usdexLicenseHeader` can be used to set the schema's own license at the top of each generated file
   - Their classes, methods & headers are named as a codeful build of the schema would name them, and behave as its classes do, with a few documented exceptions in Python
   - It covers typed, single-apply, multiple-apply & non-applied API schemas, inheritance from the schemas of the same library, of other binaryless libraries & of codeful libraries, attributes, relationships & tokens
