@@ -146,6 +146,30 @@ class BinarylessTestCase(usdex.test.TestCase):
         out = self.generate(self.root / "usdexParity")
         self.assertEqual(generatedFiles(out), BINARYLESS_FILES | STOCK_FILES)
 
+    def testPythonPackagePath(self):
+        # a Python package whose plugin is in a resources directory, beside the generated package
+        schema = SCHEMA.read_text().replace(
+            "bool skipCodeGeneration = true",
+            'bool skipCodeGeneration = true\n        string usdexPythonPackageName = "parity._impl"\n        string usdexPythonPackagePath = "../_impl"',
+        )
+        schemaPath = self.writeSchema(schema)
+        resources = self.generate(self.root / "parity" / "resources", schemaPath)
+        self.assertEqual(generatedFiles(resources), (BINARYLESS_FILES - PACKAGE_FILES) | STOCK_FILES)
+        self.assertEqual(generatedFiles(self.root / "parity" / "_impl"), {name.split("/", 1)[1] for name in PACKAGE_FILES})
+        self.assertSucceeded(self.usdexGenSchema("--validate", schemaPath, resources))
+
+        (self.root / "parity" / "__init__.py").write_text("")
+        code = "from pxr import Usd; from parity import _impl; print(repr(_impl.Rig.Define(Usd.Stage.CreateInMemory(), '/rig')))"
+        result = self.run_python(code, env=self.env(self.root, pluginPaths=[resources]))
+        self.assertSucceeded(result)
+        self.assertIn("parity._impl.Rig(", result.stdout)
+
+        invalid = schema.replace('usdexPythonPackagePath = "../_impl"', 'usdexPythonPackagePath = "/_impl"')
+        self.assertFailed(
+            self.usdexGenSchema(self.writeSchema(invalid, "invalid.usda"), self.root / "invalid"),
+            "is not a path relative to the output directory. Set usdexPythonPackagePath",
+        )
+
     def testHeaderPath(self):
         schema = SCHEMA.read_text().replace(
             "bool skipCodeGeneration = true", 'bool skipCodeGeneration = true\n        string usdexHeaderPath = "include/usdexParity"'
@@ -157,14 +181,27 @@ class BinarylessTestCase(usdex.test.TestCase):
         self.assertEqual(generatedFiles(out), expected)
         self.assertSucceeded(self.usdexGenSchema("--validate", schemaPath, out))
 
-        for headerPath in ("/include", "../include", "include//usdexParity", "include/./usdexParity", "include\\\\usdexParity", "C:/include"):
+        # outside of the output directory, e.g. to keep the headers out of a Python package that holds the plugin
+        outside = SCHEMA.read_text().replace(
+            "bool skipCodeGeneration = true", 'bool skipCodeGeneration = true\n        string usdexHeaderPath = "../include/usdexParity"'
+        )
+        outsidePath = self.writeSchema(outside, "outside.usda")
+        plugin = self.generate(self.root / "outside" / "usdexParity", outsidePath)
+        self.assertEqual(generatedFiles(plugin), (BINARYLESS_FILES - headers) | STOCK_FILES)
+        self.assertEqual(generatedFiles(self.root / "outside" / "include"), {f"usdexParity/{name}" for name in headers})
+        self.assertSucceeded(self.usdexGenSchema("--validate", outsidePath, plugin))
+        # validation covers the headers wherever they are
+        (self.root / "outside" / "include" / "usdexParity" / "tokens.h").unlink()
+        self.assertFailed(self.usdexGenSchema("--validate", outsidePath, plugin), "validation failed, file")
+
+        for headerPath in ("/include", "include//usdexParity", "include/./usdexParity", "include\\\\usdexParity", "C:/include"):
             with self.subTest(headerPath):
                 invalid = SCHEMA.read_text().replace(
                     "bool skipCodeGeneration = true", f'bool skipCodeGeneration = true\n        string usdexHeaderPath = "{headerPath}"'
                 )
                 self.assertFailed(
                     self.usdexGenSchema(self.writeSchema(invalid, "invalid.usda"), self.root / "invalid"),
-                    "is not a subdirectory of the output directory. Set usdexHeaderPath",
+                    "is not a path relative to the output directory. Set usdexHeaderPath",
                 )
 
     def testNoLicenseHeader(self):
