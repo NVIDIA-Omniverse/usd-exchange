@@ -47,9 +47,10 @@ def stage_host_python_packages(config: Dict):
     """Install Jinja2 into _build/host-deps/jinja2, as the build generates the parity test schema with usdexGenSchema while configuring.
 
     It is a tool of the build, rather than a dependency of what it builds, so it is not in the packman dependencies it returns, which the
-    all-deps manifest lists. usd-minimal has no Python to generate with.
+    all-deps manifest lists. Other repositories that run this tool have no use for it, or for the SDK's Python that installs it, so
+    only the SDK's repo.toml sets `stage_jinja2`. usd-minimal has no Python to generate with.
     """
-    if omni.repo.man.resolve_tokens("${python_ver}") == "0":
+    if not config.get("repo_fetch_deps", {}).get("stage_jinja2", False) or omni.repo.man.resolve_tokens("${python_ver}") == "0":
         return
     root = omni.repo.man.resolve_tokens("$root")
     python = f"{root}/_build/target-deps/python/python{omni.repo.man.resolve_tokens('${exe_ext}')}"

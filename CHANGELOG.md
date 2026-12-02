@@ -1,4 +1,4 @@
-# 3.1.0rc1
+# 3.1.0rc2
 
 ## Core
 
@@ -117,6 +117,8 @@
 - Fixed `find_package(usdex)` failing when `USDEX_PYTHON_ROOT` is a virtual environment, which the SDK build already accepted
 - Fixed `install_usdex` for OpenUSD 26.08+, which installs its python modules to `site-packages`
 - Fixed `install_usdex` missing oneTBB on macOS, where its library carries its version before the extension (`libtbb.12.dylib`)
+- Fixed `repo fetch_deps` in other repositories that use the SDK's dev tools, which failed to stage Jinja2 with a target Python they do not fetch
+  - Only the SDK's own build stages Jinja2, as `stage_jinja2` in its `[repo_fetch_deps]` config sets
 - Fixed `usdex_build_options` defining `TBB_USE_DEBUG=1` & `DEBUG` for every Debug consumer
   - `TBB_USE_DEBUG` now comes from `usdex::tbb`, so Debug consumers can link release OpenUSD & oneTBB. On Windows they also need the release C runtime (`/MD`)
   - `DEBUG` is no longer passed to consumers, as it also enables OpenUSD's `ARCH_DEV_BUILD` checks in their code
