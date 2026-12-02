@@ -160,7 +160,7 @@
 - OpenUSD 26.11, 26.08 (default), 25.11, 25.05
 - MaterialX 1.39.5 for USD 26.11 and 26.08, 1.39.3 for USD 25.11 and 25.05
 - Python 3.14.10, 3.13.18, 3.12.16 (default), 3.11.18, 3.10.22
-- usd-validation-nvidia 1.24.0rc12 and usd-validate 1.24.0rc12 (test only)
+- usd-validation-nvidia 1.24.0 and usd-validate 1.24.0 (test only)
 
 ### Dev Tools
 
