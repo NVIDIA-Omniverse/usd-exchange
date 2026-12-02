@@ -47,6 +47,7 @@ enabled = true
 
 [repo_fetch_deps]
 enabled = true
+stage_jinja2 = true
 
 [repo_usd_deps]
 enabled = true

@@ -135,6 +135,8 @@ entry_point = "cmake_build:setup_repo_tool"
 enabled = false
 command = "fetch_deps"
 entry_point = "fetch_deps:setup_repo_tool"
+# Stages Jinja2 into `_build/host-deps/jinja2`, with the target Python, for the SDK's own build to generate its parity test schema with
+stage_jinja2 = false
 fetch.packman_target_files_to_pull = [
     "$root/deps/target-deps.packman.xml"
 ]

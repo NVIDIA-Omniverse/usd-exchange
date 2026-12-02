@@ -131,7 +131,8 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
             # locate the target python, not a system interpreter
             configure += [f"-DUSDEX_PYTHON_VERSION={python_ver}", f"-DUSDEX_PYTHON_ROOT={python_root}"]
             # the parity tests generate their schema while configuring, with the Jinja2 that fetch_deps stages
-            configure += [f"-DUSDEX_SCHEMA_DEV_PYTHONPATH={root}/_build/host-deps/jinja2"]
+            if fetch_deps.stages_jinja2(config):
+                configure += [f"-DUSDEX_SCHEMA_DEV_PYTHONPATH={root}/_build/host-deps/jinja2"]
         if platform.startswith("windows"):
             # on windows the abi is the MSVC toolset (e.g. v143); pin it so our binaries match the toolset of the openusd packages we link
             # the generator is explicit as only the VS generators accept a toolset & cmake defaults to NMake Makefiles when it cannot find VS

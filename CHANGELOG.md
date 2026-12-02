@@ -1,4 +1,4 @@
-# 3.1.0rc1
+# 3.1.0rc2
 
 ## Core
 
@@ -103,6 +103,8 @@
 
 ### Fixes
 
+- Fixed `repo fetch_deps` in other repositories that use the SDK's dev tools, which failed to stage Jinja2 with a target Python they do not fetch
+  - Only the SDK's own build stages Jinja2, as `stage_jinja2` in its `[repo_fetch_deps]` config sets
 - Fixed building from source on macOS x86_64, where Clang rejects `-fstack-clash-protection` as an unused argument
 - Fixed `-Wdangling-reference` & `-Wmaybe-uninitialized` warnings when building from source with GCC 15, including those the pybind11 type casters in `usdex/pybind/BindingUtils.h` raised in code that includes them
 - Fixed linking against `usdex::core` or `usdex::rtx` with a Python-enabled OpenUSD without also calling `usdex_target_link_usd()`
