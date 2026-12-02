@@ -297,6 +297,8 @@ class BinarylessTestCase(usdex.test.TestCase):
         # the helpers of multiple-apply schemas are only in the packages of the libraries that have any
         parity = (self.generate(self.root / "usdexParity") / "usdexParity" / "_utils.py").read_text()
         self.assertIn("def getMultipleApplyInstanceNames", parity)
+        self.assertNotIn("usdexGenSchema", parity.split("\n", 1)[1])
+        self.assertIn("\n\n\ndef getInstanceName(", parity)
         small = self.generate(self.root / "usdexSmall", self.writeSchema(smallSchema("usdexSmall"), "small.usda"))
         helpers = (small / "usdexSmall" / "_utils.py").read_text()
         for name in ("getInstanceName", "makeInstanceNames", "getMultipleApplyInstanceNames", "isMultipleApplyPath", "getArguments"):

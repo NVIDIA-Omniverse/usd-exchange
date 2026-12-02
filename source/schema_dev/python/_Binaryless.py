@@ -315,8 +315,12 @@ class _Generator:
             helper = f.read()
         # without the SDK's own license header, as the generated package belongs to the schema, whose license header covers it
         helper = helper[helper.index('"""') :]
-        if not any(cls.isMultipleApply for cls in self.classes):
-            helper = helper[: helper.index(_MULTIPLE_APPLY_HELPERS)].rstrip("\n") + "\n"
+        start = helper.index(_MULTIPLE_APPLY_HELPERS)
+        if any(cls.isMultipleApply for cls in self.classes):
+            # without the comment, which is about generating the module rather than its helpers
+            helper = helper[:start] + helper[start + len(_MULTIPLE_APPLY_HELPERS) :].lstrip("\n")
+        else:
+            helper = helper[:start].rstrip("\n") + "\n"
         writer.write(f"{package}/{_HELPER}.py", f"# {_GENERATED}\n\n{helper}")
         classTemplate = env.get_template("pythonClass.py")
         for cls in self.classes:
