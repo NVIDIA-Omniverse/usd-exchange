@@ -129,7 +129,7 @@
 - Updated the OpenUSD builds for every flavor to reject USDC files older than Crate Version 0.4.0, as OpenUSD 26.11 does
   - This applies to the official packages & wheels. Builds from source against your own OpenUSD older than 26.11 still read these files
 - Fixed `usdexGenSchema` & `usdex.schema_dev.genSchema()` failing when the encoding of the locale, e.g. on Windows, cannot encode the docs of a schema
-  - They generate in Python's UTF-8 mode, so the generated files are UTF-8, as the schema files are
+  - The generated files are UTF-8, as the schema files are, whatever the encoding of the locale
 
 ## Documentation
 

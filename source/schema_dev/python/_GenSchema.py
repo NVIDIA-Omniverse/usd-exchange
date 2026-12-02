@@ -8,7 +8,6 @@ __all__ = [
 import argparse
 import contextlib
 import json
-import locale
 import os
 import re
 import runpy
@@ -41,17 +40,14 @@ _DISABLE_PRIM_DEFINITIONS = "USD_DISABLE_PRIM_DEFINITIONS_FOR_USDGENSCHEMA"
 _MAIN = "import sys; from usdex.schema_dev._GenSchema import main; sys.exit(main())"
 
 
-def _generatorEnvironment() -> dict:
-    """The environment of a process that generates, which imports this module from the paths of this one, in Python's UTF-8 mode
+def _openUtf8(file, mode="r", buffering=-1, encoding=None, *args, **kwargs):
+    """``open``, reading & writing text files in UTF-8 by default, as schema files are, rather than in the encoding of the locale
 
-    usdGenSchema reads & writes the generated files in the encoding of the locale, which cannot encode the docs of every schema, e.g. on
-    Windows. Schema files are UTF-8, so the generated files are too.
+    usdGenSchema opens the files it reads & generates without an encoding, so on e.g. Windows it cannot write the docs of every schema.
     """
-    return dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, sys.path)), PYTHONUTF8="1")
-
-
-def _isUtf8() -> bool:
-    return bool(sys.flags.utf8_mode) or locale.getpreferredencoding(False).replace("-", "").lower() == "utf8"
+    if encoding is None and "b" not in mode:
+        encoding = "utf-8"
+    return open(file, mode, buffering, encoding, *args, **kwargs)
 
 
 def _version() -> str:
@@ -214,7 +210,7 @@ def _runUsdGenSchema(args: Sequence[str], codeless: _Codeless, hasJinja2: bool) 
             # usdGenSchema's driver parses its arguments right before it generates, which is when the codeless conveniences must apply
             stack.enter_context(mock.patch.object(argparse.ArgumentParser, "parse_args", parseArgsThenPrepare))
             stack.enter_context(contextlib.redirect_stdout(stdout))
-            runpy.run_module("pxr.Usd.usdGenSchema", run_name="__main__")
+            runpy.run_module("pxr.Usd.usdGenSchema", init_globals={"open": _openUtf8}, run_name="__main__")
     except SystemExit as exit:
         if exit.code is None:
             return 0
@@ -258,8 +254,6 @@ def _genSchema(args: Sequence[str]) -> int:
 
 def main() -> int:
     """The ``usdexGenSchema`` command line tool, which passes its arguments to ``usdGenSchema`` unchanged"""
-    if not _isUtf8():
-        return subprocess.run([sys.executable, "-c", _MAIN, *sys.argv[1:]], env=_generatorEnvironment()).returncode
     # usdGenSchema sets this before it imports OpenUSD, which is too late once its module is imported from the pxr.Usd package
     os.environ[_DISABLE_PRIM_DEFINITIONS] = "1"
     return _genSchema(sys.argv[1:])
@@ -323,10 +317,9 @@ def genSchema(
     # the schema registry of the process that generates must have no prim definitions, which would break this one
     result = subprocess.run(
         [sys.executable, "-c", _MAIN, *args],
-        env=_generatorEnvironment(),
+        env=dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, sys.path))),
         capture_output=True,
-        encoding="utf-8",
-        errors="replace",
+        text=True,
     )
     sys.stdout.write(result.stdout)
     sys.stderr.write(result.stderr)
