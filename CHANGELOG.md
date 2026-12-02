@@ -1,4 +1,4 @@
-# 3.1.0rc2
+# 3.1.0rc1
 
 ## Core
 
@@ -117,8 +117,6 @@
 - Fixed `find_package(usdex)` failing when `USDEX_PYTHON_ROOT` is a virtual environment, which the SDK build already accepted
 - Fixed `install_usdex` for OpenUSD 26.08+, which installs its python modules to `site-packages`
 - Fixed `install_usdex` missing oneTBB on macOS, where its library carries its version before the extension (`libtbb.12.dylib`)
-- Fixed `usdexGenSchema` & `usdex.schema_dev.genSchema()` failing when the encoding of the locale, e.g. on Windows, cannot encode the docs of a schema
-  - They generate in Python's UTF-8 mode, so the generated files are UTF-8, as the schema files are
 - Fixed `usdex_build_options` defining `TBB_USE_DEBUG=1` & `DEBUG` for every Debug consumer
   - `TBB_USE_DEBUG` now comes from `usdex::tbb`, so Debug consumers can link release OpenUSD & oneTBB. On Windows they also need the release C runtime (`/MD`)
   - `DEBUG` is no longer passed to consumers, as it also enables OpenUSD's `ARCH_DEV_BUILD` checks in their code
@@ -130,6 +128,8 @@
   - The `whl` test suite now runs against that minimum, while the `main` test suite runs against the pinned version
 - Updated the OpenUSD builds for every flavor to reject USDC files older than Crate Version 0.4.0, as OpenUSD 26.11 does
   - This applies to the official packages & wheels. Builds from source against your own OpenUSD older than 26.11 still read these files
+- Fixed `usdexGenSchema` & `usdex.schema_dev.genSchema()` failing when the encoding of the locale, e.g. on Windows, cannot encode the docs of a schema
+  - They generate in Python's UTF-8 mode, so the generated files are UTF-8, as the schema files are
 
 ## Documentation
 
