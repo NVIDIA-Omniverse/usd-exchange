@@ -16,12 +16,6 @@ _scratchStage: Optional[Usd.Stage] = None
 _scratchAttributes: Dict[str, Usd.Attribute] = {}
 
 
-def getInstanceName(schema: Usd.SchemaBase) -> str:
-    """The instance name of a multiple-apply schema object, as ``GetName()`` returns it for codeful schemas"""
-    # Usd.SchemaBase raises when an attribute is read from a schema object on an invalid prim, except for dunder names
-    return object.__getattribute__(schema, "_instanceName")
-
-
 def castToType(value: Any, typeName: Sdf.ValueTypeName) -> Tuple[bool, Any]:
     """Convert a Python value to the value type of ``typeName``, as the compiled bindings do before authoring it
 
@@ -136,6 +130,15 @@ def schemaRepr(qualifiedName: str, schema: Usd.SchemaBase, instanceName: Union[s
 def getSchemaAttributeNames(localNames: Sequence[str], inheritedNames: Sequence[str], includeInherited: bool) -> List[str]:
     """The attribute names of a schema, as ``GetSchemaAttributeNames()`` returns them for codeful schemas"""
     return [*inheritedNames, *localNames] if includeInherited else list(localNames)
+
+
+# The helpers of multiple-apply schemas, which usdexGenSchema omits from the packages of libraries without any
+
+
+def getInstanceName(schema: Usd.SchemaBase) -> str:
+    """The instance name of a multiple-apply schema object, as ``GetName()`` returns it for codeful schemas"""
+    # Usd.SchemaBase raises when an attribute is read from a schema object on an invalid prim, except for dunder names
+    return object.__getattribute__(schema, "_instanceName")
 
 
 def makeInstanceNames(names: Sequence[str], instanceName: str) -> List[str]:

@@ -293,6 +293,24 @@ class BinarylessTestCase(usdex.test.TestCase):
             with self.subTest(message):
                 self.assertFailed(self.usdexGenSchema(self.writeSchema(schemaText), self.root / "out"), message)
 
+    def testMultipleApplyHelpers(self):
+        # the helpers of multiple-apply schemas are only in the packages of the libraries that have any
+        parity = (self.generate(self.root / "usdexParity") / "usdexParity" / "_utils.py").read_text()
+        self.assertIn("def getMultipleApplyInstanceNames", parity)
+        small = self.generate(self.root / "usdexSmall", self.writeSchema(smallSchema("usdexSmall"), "small.usda"))
+        helpers = (small / "usdexSmall" / "_utils.py").read_text()
+        for name in ("getInstanceName", "makeInstanceNames", "getMultipleApplyInstanceNames", "isMultipleApplyPath", "getArguments"):
+            with self.subTest(name):
+                self.assertNotIn(f"def {name}(", helpers)
+        self.assertTrue(helpers.endswith("    return [*inheritedNames, *localNames] if includeInherited else list(localNames)\n"))
+        result = self.run_python(
+            "from pxr import Usd; import usdexSmall; stage = Usd.Stage.CreateInMemory(); prim = stage.DefinePrim('/prim'); "
+            "print(repr(usdexSmall.UsdexSmallThingAPI.Apply(prim)))",
+            env=self.env(small, pluginPaths=[small]),
+        )
+        self.assertSucceeded(result)
+        self.assertIn("usdexSmall.UsdexSmallThingAPI(", result.stdout)
+
     def testUnsupportedParent(self):
         # a schema of a codeless library has no Python class or C++ header to inherit from
         base = self.root / "base"
