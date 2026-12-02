@@ -193,3 +193,20 @@ def checkMultipleApplyArguments(prim: Any, name: Any) -> None:
     """Raise the error the compiled bindings raise when a multiple-apply schema is constructed with only one of its arguments"""
     if (prim is None) != (name is None):
         raise TypeError("A multiple-apply schema is constructed with both a prim (or schema object) and an instance name, or with neither")
+
+
+# The helpers of deprecated schemas & properties, which usdexGenSchema omits from the packages of libraries without any
+
+
+def warnDeprecated(message: str) -> None:
+    """Issue a ``DeprecationWarning`` for the use of a deprecated schema or property, attributed to the first caller outside of this package"""
+    # imported here, as the packages of libraries without deprecated schemas or properties omit this function
+    import sys
+    import warnings
+
+    frame = sys._getframe()
+    stacklevel = 1
+    while frame.f_back is not None and frame.f_globals.get("__package__") == __package__:
+        frame = frame.f_back
+        stacklevel += 1
+    warnings.warn(message, DeprecationWarning, stacklevel=stacklevel)

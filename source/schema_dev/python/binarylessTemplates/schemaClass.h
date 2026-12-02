@@ -36,6 +36,17 @@
 #include <string>
 #include <vector>
 {% endif %}
+{% if usesDeprecated %}
+
+// Deprecated declarations only warn where code outside of this header uses them
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4996)
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+{% endif %}
 
 {% if useExportAPI %}
 {{ namespaceOpen }}
@@ -52,6 +63,14 @@ class SdfAssetPath;
 {% if cls.doc -%}
 /// {{ cls.doc }}
 {% endif %}
+{% if notices.schema.deprecated %}
+///
+/// \deprecated {{ notices.schema.deprecated }}
+{% endif %}
+{% if notices.schema.experimental %}
+///
+/// \warning {{ notices.schema.experimental }}
+{% endif %}
 {% if cls.doc and hasTokenAttrs -%}
 ///
 {%endif%}
@@ -65,7 +84,7 @@ class SdfAssetPath;
 /// This class is generated for a binaryless schema: it is defined inline, so it requires no schema library.
 /// Register the schema's plugin with OpenUSD before using it.
 ///
-class {{ cls.cppClassName }} : public {{ cls.parentCppClassName }}
+class {% if notices.schema.deprecated %}[[deprecated({{ notices.schema.deprecated|cppString }})]] {% endif %}{{ cls.cppClassName }} : public {{ cls.parentCppClassName }}
 {
 public:
     /// Compile time constant representing what kind of schema this class is.
@@ -482,12 +501,24 @@ public:
     // --------------------------------------------------------------------- //
     /// {{ attr.doc }}
     ///
+{% set propertyNotices = notices.properties[attr.name] %}
+{% if propertyNotices.deprecated %}
+    /// \deprecated {{ propertyNotices.deprecated }}
+    ///
+{% endif %}
+{% if propertyNotices.experimental %}
+    /// \warning {{ propertyNotices.experimental }}
+    ///
+{% endif %}
 {% if attr.details %}
     /// | ||
     /// | -- | -- |
 {% for detail in attr.details %}
     /// | {{ detail[0] }} | {{ detail[1] }} |
 {% endfor %}
+{% endif %}
+{% if propertyNotices.deprecated %}
+    [[deprecated({{ propertyNotices.deprecated|cppString }})]]
 {% endif %}
     UsdAttribute Get{{ Proper(attr.apiName) }}Attr() const
     {
@@ -506,6 +537,9 @@ public:
     /// If specified, author \p defaultValue as the attribute's default,
     /// sparsely (when it makes sense to do so) if \p writeSparsely is \c true -
     /// the default for \p writeSparsely is \c false.
+{% if propertyNotices.deprecated %}
+    [[deprecated({{ propertyNotices.deprecated|cppString }})]]
+{% endif %}
     UsdAttribute Create{{ Proper(attr.apiName) }}Attr(VtValue const &defaultValue = VtValue(), bool writeSparsely=false) const
     {
 {% if cls.isMultipleApply and cls.propertyNamespace %}
@@ -535,9 +569,21 @@ public:
     // --------------------------------------------------------------------- //
     /// {{ rel.doc }}
     ///
+{% set propertyNotices = notices.properties[rel.name] %}
+{% if propertyNotices.deprecated %}
+    /// \deprecated {{ propertyNotices.deprecated }}
+    ///
+{% endif %}
+{% if propertyNotices.experimental %}
+    /// \warning {{ propertyNotices.experimental }}
+    ///
+{% endif %}
 {% for detail in rel.details %}
     /// \n  {{ detail[0] }}: {{ detail[1] }}
 {% endfor %}
+{% if propertyNotices.deprecated %}
+    [[deprecated({{ propertyNotices.deprecated|cppString }})]]
+{% endif %}
     UsdRelationship Get{{ Proper(rel.apiName) }}Rel() const
     {
 {% if cls.isMultipleApply and cls.propertyNamespace %}
@@ -552,6 +598,9 @@ public:
 
     /// See Get{{ Proper(rel.apiName) }}Rel(), and also
     /// \ref Usd_Create_Or_Get_Property for when to use Get vs Create
+{% if propertyNotices.deprecated %}
+    [[deprecated({{ propertyNotices.deprecated|cppString }})]]
+{% endif %}
     UsdRelationship Create{{ Proper(rel.apiName) }}Rel() const
     {
 {% if cls.isMultipleApply and cls.propertyNamespace %}
@@ -571,6 +620,14 @@ public:
 
 {% if useExportAPI %}
 {{ namespaceClose }}
+
+{% endif %}
+{% if usesDeprecated %}
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 {% endif %}
 #endif

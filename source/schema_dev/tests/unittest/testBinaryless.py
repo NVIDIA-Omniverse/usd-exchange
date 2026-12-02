@@ -63,6 +63,112 @@ class "@PREFIX@ThingAPI" (
 }
 """
 
+STATUS_SCHEMA = """#usda 1.0
+(
+    subLayers = [
+        @usdGeom/schema.usda@
+    ]
+)
+
+over "GLOBAL" (
+    customData = {
+        string libraryName = "usdexStatus"
+        bool skipCodeGeneration = true
+        bool usdexGenerateBinarylessAPI = true
+    }
+)
+{
+}
+
+class "UsdexStatusOldAPI" (
+    inherits = </APISchemaBase>
+    doc = "A deprecated API schema."
+    customData = {
+        token apiSchemaType = "singleApply"
+        string className = "OldAPI"
+        string usdexDeprecated = "Use UsdexStatusNewAPI instead."
+    }
+)
+{
+    float usdexStatus:old:value = 1
+}
+
+class "UsdexStatusNewAPI" (
+    inherits = </APISchemaBase>
+    doc = "An experimental API schema."
+    customData = {
+        token apiSchemaType = "singleApply"
+        string className = "NewAPI"
+        bool usdexExperimental = true
+    }
+)
+{
+    float usdexStatus:new:value = 1 (
+        doc = "A value."
+        customData = {
+            string apiName = "value"
+        }
+    )
+    float usdexStatus:new:legacyValue = 1 (
+        doc = "A value, which is deprecated."
+        customData = {
+            string apiName = "legacyValue"
+            string usdexDeprecated = \"\"\"Use
+                usdexStatus:new:value instead.\"\"\"
+        }
+    )
+    rel usdexStatus:new:target (
+        doc = "A relationship, which is deprecated & experimental."
+        customData = {
+            string apiName = "target"
+            bool usdexDeprecated = true
+            string usdexExperimental = "It may be removed."
+        }
+    )
+}
+
+class "UsdexStatusOldBase" (
+    inherits = </Typed>
+    customData = {
+        string className = "OldBase"
+        bool usdexDeprecated = true
+    }
+)
+{
+}
+
+class UsdexStatusThing "UsdexStatusThing" (
+    inherits = </UsdexStatusOldBase>
+    customData = {
+        string className = "Thing"
+    }
+)
+{
+}
+"""
+
+# uses the status test schema from a script of its own, whose line numbers the warnings report
+STATUS_SCRIPT = """import warnings
+from pxr import Usd
+import usdexStatus
+stage = Usd.Stage.CreateInMemory()
+prim = stage.DefinePrim("/prim")
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    old = usdexStatus.OldAPI.Apply(prim)
+    usdexStatus.OldAPI.CanApply(prim)
+    new = usdexStatus.NewAPI.Apply(prim)
+    new.CreateValueAttr(2.0), new.GetValueAttr()
+    new.CreateLegacyValueAttr(2.0)
+    new.GetLegacyValueAttr()
+    new.CreateTargetRel()
+    new.GetTargetRel()
+    thing = usdexStatus.Thing.Define(stage, "/thing")
+    usdexStatus.OldBase(thing.GetPrim())
+for warning in caught:
+    print(warning.category.__name__, warning.filename == __file__, warning.lineno, warning.message)
+"""
+
 
 def codefulSchema() -> str:
     """The codeful variant of the parity test schema"""
@@ -312,6 +418,91 @@ class BinarylessTestCase(usdex.test.TestCase):
         )
         self.assertSucceeded(result)
         self.assertIn("usdexSmall.UsdexSmallThingAPI(", result.stdout)
+
+    def testStatusNotices(self):
+        out = self.generate(self.root / "usdexStatus", self.writeSchema(STATUS_SCHEMA))
+        oldNotice = "UsdexStatusOldAPI is deprecated. Use UsdexStatusNewAPI instead."
+        # the line breaks & indentation of a note are collapsed, as the warnings & attributes are single line strings
+        legacyNotice = "The usdexStatus:new:legacyValue attribute of UsdexStatusNewAPI is deprecated. Use usdexStatus:new:value instead."
+        targetNotice = "The usdexStatus:new:target relationship of UsdexStatusNewAPI is deprecated."
+
+        # the Python docstrings end with an admonition for each notice
+        oldAPI = (out / "usdexStatus" / "oldAPI.py").read_text()
+        self.assertIn(f'    """A deprecated API schema.\n\n    .. warning::\n        {oldNotice}"""\n', oldAPI)
+        newAPI = (out / "usdexStatus" / "newAPI.py").read_text()
+        self.assertIn('    """An experimental API schema.\n\n    .. warning::\n        UsdexStatusNewAPI is experimental."""\n', newAPI)
+        self.assertIn(f'        """A value, which is deprecated.\n\n        .. warning::\n            {legacyNotice}"""\n', newAPI)
+        self.assertIn(
+            f"        .. warning::\n            {targetNotice}\n\n"
+            '        .. warning::\n            The usdexStatus:new:target relationship of UsdexStatusNewAPI is experimental. It may be removed."""\n',
+            newAPI,
+        )
+
+        # the C++ classes & accessors are deprecated, & documented as deprecated or experimental
+        oldHeader = (out / "oldAPI.h").read_text()
+        self.assertIn(f"/// \\deprecated {oldNotice}\n", oldHeader)
+        self.assertIn(f'class [[deprecated("{oldNotice}")]] UsdexStatusOldAPI : public UsdAPISchemaBase\n', oldHeader)
+        newHeader = (out / "newAPI.h").read_text()
+        self.assertIn("/// \\warning UsdexStatusNewAPI is experimental.\n", newHeader)
+        self.assertIn("class UsdexStatusNewAPI : public UsdAPISchemaBase\n", newHeader)
+        self.assertIn(f"    /// \\deprecated {legacyNotice}\n", newHeader)
+        self.assertEqual(newHeader.count(f'    [[deprecated("{legacyNotice}")]]\n'), 2)
+        self.assertEqual(newHeader.count(f'    [[deprecated("{targetNotice}")]]\n'), 2)
+        self.assertEqual(newHeader.count("[[deprecated("), 4)
+
+        # only the headers that declare or inherit from deprecated schemas suppress the warnings of their own uses of them
+        suppress = '#pragma GCC diagnostic ignored "-Wdeprecated-declarations"\n'
+        for name in ("oldAPI.h", "newAPI.h", "oldBase.h", "thing.h"):
+            with self.subTest(name):
+                header = (out / name).read_text()
+                self.assertEqual(header.count(suppress), 1)
+                self.assertEqual(header.count("#pragma warning(disable : 4996)\n"), 1)
+                self.assertLess(header.index("#pragma GCC diagnostic push"), header.index("class UsdexStatus"))
+                self.assertLess(header.rindex("class UsdexStatus"), header.index("#pragma GCC diagnostic pop"))
+        parity = self.generate(self.root / "usdexParity")
+        for name in BINARYLESS_FILES:
+            with self.subTest(name):
+                self.assertNotIn("#pragma", (parity / name).read_text())
+                self.assertNotIn("warnDeprecated", (parity / name).read_text())
+                self.assertNotIn("deprecated", (parity / name).read_text().lower())
+
+    def testDeprecationWarnings(self):
+        # a DeprecationWarning for each use of a deprecated schema or accessor, attributed to the code that uses it
+        out = self.generate(self.root / "usdexStatus", self.writeSchema(STATUS_SCHEMA))
+        script = self.root / "script.py"
+        script.write_text(STATUS_SCRIPT)
+        result = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, cwd=self.root, env=self.env(out, pluginPaths=[out]))
+        self.assertSucceeded(result)
+        old = "UsdexStatusOldAPI is deprecated. Use UsdexStatusNewAPI instead."
+        legacy = "The usdexStatus:new:legacyValue attribute of UsdexStatusNewAPI is deprecated. Use usdexStatus:new:value instead."
+        target = "The usdexStatus:new:target relationship of UsdexStatusNewAPI is deprecated."
+        self.assertEqual(
+            result.stdout.splitlines(),
+            [
+                f"DeprecationWarning True 8 {old}",
+                f"DeprecationWarning True 9 {old}",
+                f"DeprecationWarning True 12 {legacy}",
+                f"DeprecationWarning True 13 {legacy}",
+                f"DeprecationWarning True 14 {target}",
+                f"DeprecationWarning True 15 {target}",
+                "DeprecationWarning True 17 UsdexStatusOldBase is deprecated.",
+            ],
+        )
+
+        # the helpers of deprecated schemas & properties are only in the packages of the libraries that have any
+        self.assertIn("def warnDeprecated(", (out / "usdexStatus" / "_utils.py").read_text())
+        self.assertNotIn("def getMultipleApplyInstanceNames(", (out / "usdexStatus" / "_utils.py").read_text())
+        small = self.generate(self.root / "usdexSmall", self.writeSchema(smallSchema("usdexSmall"), "small.usda"))
+        self.assertNotIn("def warnDeprecated(", (small / "usdexSmall" / "_utils.py").read_text())
+
+    def testInvalidStatus(self):
+        for key in ("usdexDeprecated", "usdexExperimental"):
+            with self.subTest(key):
+                schema = smallSchema("usdexSmall").replace(
+                    'token apiSchemaType = "singleApply"', f'token apiSchemaType = "singleApply"\n        int {key} = 1'
+                )
+                result = self.usdexGenSchema(self.writeSchema(schema), self.root / "out")
+                self.assertFailed(result, f"Error: UsdexSmallThingAPI sets {key} to 1. Set it to true, or to a string that notes why")
 
     def testUnsupportedParent(self):
         # a schema of a codeless library has no Python class or C++ header to inherit from

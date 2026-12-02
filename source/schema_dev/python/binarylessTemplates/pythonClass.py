@@ -18,6 +18,7 @@ from .tokens import Tokens
 from .{{ localParent.module }} import {{ localParent.className }}
 {% endif %}
 {% set instance = ", _utils.getInstanceName(self)" if cls.isMultipleApply else "" %}
+{% set deprecated = notices.schema.deprecated %}
 
 
 class {{ cls.className }}({{ py.base }}):
@@ -26,11 +27,17 @@ class {{ cls.className }}({{ py.base }}):
 {% if cls.isMultipleApply %}
     def __init__(self, prim: Union[Usd.Prim, Usd.SchemaBase, None] = None, name: Optional[str] = None) -> None:
         _utils.checkMultipleApplyArguments(prim, name)
-        super().__init__(Usd.Prim() if prim is None else prim)
-        self._instanceName: str = "" if name is None else str(name)
 {% else %}
     def __init__(self, prim: Union[Usd.Prim, Usd.SchemaBase, None] = None) -> None:
+{% endif %}
+{% if deprecated %}
+        # the classes that inherit from it are not deprecated themselves
+        if type(self) is {{ cls.className }}:
+            _utils.warnDeprecated({{ deprecated|pythonString }})
+{% endif %}
         super().__init__(Usd.Prim() if prim is None else prim)
+{% if cls.isMultipleApply %}
+        self._instanceName: str = "" if name is None else str(name)
 {% endif %}
 
     def __bool__(self) -> bool:
@@ -149,6 +156,9 @@ class {{ cls.className }}({{ py.base }}):
 
     @staticmethod
     def CanApply(prim: Usd.Prim) -> Any:
+{% if deprecated %}
+        _utils.warnDeprecated({{ deprecated|pythonString }})
+{% endif %}
         return prim.CanApplyAPI({{ cls.className }}._GetStaticTfType())
 
     @staticmethod
@@ -161,6 +171,9 @@ class {{ cls.className }}({{ py.base }}):
 
     @staticmethod
     def CanApply(prim: Usd.Prim, name: str) -> Any:
+{% if deprecated %}
+        _utils.warnDeprecated({{ deprecated|pythonString }})
+{% endif %}
         return prim.CanApplyAPI({{ cls.className }}._GetStaticTfType(), name)
 
     @staticmethod
@@ -177,13 +190,20 @@ class {{ cls.className }}({{ py.base }}):
 {% else %}
 {% set propertyName = "Tokens." ~ attr.name %}
 {% endif %}
+{% set propertyDeprecated = notices.properties[attr.name].deprecated %}
 
     def Get{{ Proper(attr.apiName) }}Attr(self) -> Usd.Attribute:
         """{{ propertyDocs[attr.name] }}"""
+{% if propertyDeprecated %}
+        _utils.warnDeprecated({{ propertyDeprecated|pythonString }})
+{% endif %}
         return self.GetPrim().GetAttribute({{ propertyName }})
 
     def Create{{ Proper(attr.apiName) }}Attr(self, defaultValue: Any = None, writeSparsely: bool = False) -> Usd.Attribute:
         """See Get{{ Proper(attr.apiName) }}Attr(). If specified, author ``defaultValue`` as the attribute's default, sparsely if ``writeSparsely`` is true"""
+{% if propertyDeprecated %}
+        _utils.warnDeprecated({{ propertyDeprecated|pythonString }})
+{% endif %}
         return _utils.createAttr(
             self,
             {{ propertyName }},
@@ -203,13 +223,20 @@ class {{ cls.className }}({{ py.base }}):
 {% else %}
 {% set propertyName = "Tokens." ~ rel.name %}
 {% endif %}
+{% set propertyDeprecated = notices.properties[rel.name].deprecated %}
 
     def Get{{ Proper(rel.apiName) }}Rel(self) -> Usd.Relationship:
         """{{ propertyDocs[rel.name] }}"""
+{% if propertyDeprecated %}
+        _utils.warnDeprecated({{ propertyDeprecated|pythonString }})
+{% endif %}
         return self.GetPrim().GetRelationship({{ propertyName }})
 
     def Create{{ Proper(rel.apiName) }}Rel(self) -> Usd.Relationship:
         """See Get{{ Proper(rel.apiName) }}Rel()"""
+{% if propertyDeprecated %}
+        _utils.warnDeprecated({{ propertyDeprecated|pythonString }})
+{% endif %}
         return self.GetPrim().CreateRelationship({{ propertyName }}, {{ rel.custom }})
 {% endif %}
 {% endfor %}
