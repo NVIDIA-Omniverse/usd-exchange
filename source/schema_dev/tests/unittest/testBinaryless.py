@@ -113,8 +113,8 @@ class "UsdexStatusNewAPI" (
         doc = "A value, which is deprecated."
         customData = {
             string apiName = "legacyValue"
-            string usdexDeprecated = \"\"\"Use
-                usdexStatus:new:value instead.\"\"\"
+            string usdexDeprecated = \"\"\"Use usdexStatus:new:value instead.
+                It will be removed in a future release.\"\"\"
         }
     )
     rel usdexStatus:new:target (
@@ -167,6 +167,8 @@ with warnings.catch_warnings(record=True) as caught:
     usdexStatus.OldBase(thing.GetPrim())
 for warning in caught:
     print(warning.category.__name__, warning.filename == __file__, warning.lineno, warning.message)
+print(usdexStatus.OldAPI.__deprecated__, usdexStatus.NewAPI.GetTargetRel.__deprecated__, usdexStatus.NewAPI.GetTargetRel.__name__,
+    "__deprecated__" in vars(usdexStatus.Thing))
 """
 
 
@@ -421,49 +423,68 @@ class BinarylessTestCase(usdex.test.TestCase):
 
     def testStatusNotices(self):
         out = self.generate(self.root / "usdexStatus", self.writeSchema(STATUS_SCHEMA))
-        oldNotice = "UsdexStatusOldAPI is deprecated. Use UsdexStatusNewAPI instead."
-        # the line breaks & indentation of a note are collapsed, as the warnings & attributes are single line strings
-        legacyNotice = "The usdexStatus:new:legacyValue attribute of UsdexStatusNewAPI is deprecated. Use usdexStatus:new:value instead."
-        targetNotice = "The usdexStatus:new:target relationship of UsdexStatusNewAPI is deprecated."
 
-        # the Python docstrings end with an admonition for each notice
+        # the Python docstrings end with an admonition for each status, which keeps the line breaks of its note
         oldAPI = (out / "usdexStatus" / "oldAPI.py").read_text()
-        self.assertIn(f'    """A deprecated API schema.\n\n    .. warning::\n        {oldNotice}"""\n', oldAPI)
-        newAPI = (out / "usdexStatus" / "newAPI.py").read_text()
-        self.assertIn('    """An experimental API schema.\n\n    .. warning::\n        UsdexStatusNewAPI is experimental."""\n', newAPI)
-        self.assertIn(f'        """A value, which is deprecated.\n\n        .. warning::\n            {legacyNotice}"""\n', newAPI)
         self.assertIn(
-            f"        .. warning::\n            {targetNotice}\n\n"
-            '        .. warning::\n            The usdexStatus:new:target relationship of UsdexStatusNewAPI is experimental. It may be removed."""\n',
+            '@_utils.deprecated("OldAPI is deprecated. Use UsdexStatusNewAPI instead.")\nclass OldAPI(Usd.SchemaBase):\n'
+            '    """A deprecated API schema.\n\n    .. warning::\n        This schema is deprecated. Use UsdexStatusNewAPI instead."""\n',
+            oldAPI,
+        )
+        self.assertEqual(oldAPI.count("@_utils.deprecated("), 1)
+        newAPI = (out / "usdexStatus" / "newAPI.py").read_text()
+        self.assertIn(
+            'class NewAPI(Usd.SchemaBase):\n    """An experimental API schema.\n\n    .. warning::\n        This schema is experimental."""\n', newAPI
+        )
+        legacy = "Use usdexStatus:new:value instead. It will be removed in a future release."
+        self.assertIn(
+            f'    @_utils.deprecated("NewAPI.GetLegacyValueAttr() is deprecated. {legacy}")\n    def GetLegacyValueAttr(self) -> Usd.Attribute:\n'
+            '        """A value, which is deprecated.\n\n        .. warning::\n            This attribute is deprecated. Use usdexStatus:new:value instead.\n'
+            '            It will be removed in a future release."""\n',
             newAPI,
         )
+        self.assertIn(f'    @_utils.deprecated("NewAPI.CreateLegacyValueAttr() is deprecated. {legacy}")\n    def CreateLegacyValueAttr(', newAPI)
+        self.assertIn(
+            '    @_utils.deprecated("NewAPI.GetTargetRel() is deprecated.")\n    def GetTargetRel(self) -> Usd.Relationship:\n'
+            '        """A relationship, which is deprecated & experimental.\n\n        .. warning::\n            This relationship is deprecated.\n\n'
+            '        .. warning::\n            This relationship is experimental. It may be removed."""\n',
+            newAPI,
+        )
+        self.assertIn('    @_utils.deprecated("NewAPI.CreateTargetRel() is deprecated.")\n    def CreateTargetRel(', newAPI)
+        self.assertEqual(newAPI.count("@_utils.deprecated("), 4)
 
-        # the C++ classes & accessors are deprecated, & documented as deprecated or experimental
+        # the C++ classes & accessors are deprecated with their notes, which the compilers' warnings follow the names of
         oldHeader = (out / "oldAPI.h").read_text()
-        self.assertIn(f"/// \\deprecated {oldNotice}\n", oldHeader)
-        self.assertIn(f'class [[deprecated("{oldNotice}")]] UsdexStatusOldAPI : public UsdAPISchemaBase\n', oldHeader)
+        self.assertIn("///\n/// \\deprecated Use UsdexStatusNewAPI instead.\n", oldHeader)
+        self.assertIn('class [[deprecated("Use UsdexStatusNewAPI instead.")]]\nUsdexStatusOldAPI : public UsdAPISchemaBase\n{\n', oldHeader)
         newHeader = (out / "newAPI.h").read_text()
-        self.assertIn("/// \\warning UsdexStatusNewAPI is experimental.\n", newHeader)
+        self.assertIn("///\n/// \\warning This schema is experimental.\n", newHeader)
         self.assertIn("class UsdexStatusNewAPI : public UsdAPISchemaBase\n", newHeader)
-        self.assertIn(f"    /// \\deprecated {legacyNotice}\n", newHeader)
-        self.assertEqual(newHeader.count(f'    [[deprecated("{legacyNotice}")]]\n'), 2)
-        self.assertEqual(newHeader.count(f'    [[deprecated("{targetNotice}")]]\n'), 2)
-        self.assertEqual(newHeader.count("[[deprecated("), 4)
+        self.assertIn(
+            "    /// \\deprecated Use usdexStatus:new:value instead.\n    /// It will be removed in a future release.\n    ///\n", newHeader
+        )
+        self.assertIn("    /// \\deprecated This relationship is deprecated.\n    ///\n", newHeader)
+        self.assertIn("    /// \\warning This relationship is experimental. It may be removed.\n    ///\n", newHeader)
+        self.assertEqual(newHeader.count(f'    [[deprecated("{legacy}")]]\n    UsdAttribute '), 2)
+        self.assertEqual(newHeader.count("    [[deprecated]]\n    UsdRelationship "), 2)
+        self.assertEqual(newHeader.count("[[deprecated"), 4)
+        self.assertIn("class [[deprecated]]\nUsdexStatusOldBase : public UsdTyped\n", (out / "oldBase.h").read_text())
 
-        # only the headers that declare or inherit from deprecated schemas suppress the warnings of their own uses of them
-        suppress = '#pragma GCC diagnostic ignored "-Wdeprecated-declarations"\n'
-        for name in ("oldAPI.h", "newAPI.h", "oldBase.h", "thing.h"):
+        # only the class that inherits from a deprecated schema suppresses the warning of its use of it
+        for name in ("oldAPI.h", "newAPI.h", "oldBase.h"):
             with self.subTest(name):
-                header = (out / name).read_text()
-                self.assertEqual(header.count(suppress), 1)
-                self.assertEqual(header.count("#pragma warning(disable : 4996)\n"), 1)
-                self.assertLess(header.index("#pragma GCC diagnostic push"), header.index("class UsdexStatus"))
-                self.assertLess(header.rindex("class UsdexStatus"), header.index("#pragma GCC diagnostic pop"))
+                self.assertNotIn("#pragma", (out / name).read_text())
+        thing = (out / "thing.h").read_text()
+        self.assertEqual(thing.count('#pragma GCC diagnostic ignored "-Wdeprecated-declarations"\n'), 1)
+        self.assertEqual(thing.count("#pragma warning(disable : 4996)\n"), 1)
+        self.assertLess(thing.index("#pragma GCC diagnostic push"), thing.index("/// \\class UsdexStatusThing"))
+        self.assertLess(thing.index("\n};\n"), thing.index("#pragma GCC diagnostic pop"))
+        self.assertLess(thing.index("#pragma GCC diagnostic pop"), thing.index("PXR_NAMESPACE_CLOSE_SCOPE"))
+
         parity = self.generate(self.root / "usdexParity")
         for name in BINARYLESS_FILES:
             with self.subTest(name):
                 self.assertNotIn("#pragma", (parity / name).read_text())
-                self.assertNotIn("warnDeprecated", (parity / name).read_text())
                 self.assertNotIn("deprecated", (parity / name).read_text().lower())
 
     def testDeprecationWarnings(self):
@@ -473,27 +494,37 @@ class BinarylessTestCase(usdex.test.TestCase):
         script.write_text(STATUS_SCRIPT)
         result = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, cwd=self.root, env=self.env(out, pluginPaths=[out]))
         self.assertSucceeded(result)
-        old = "UsdexStatusOldAPI is deprecated. Use UsdexStatusNewAPI instead."
-        legacy = "The usdexStatus:new:legacyValue attribute of UsdexStatusNewAPI is deprecated. Use usdexStatus:new:value instead."
-        target = "The usdexStatus:new:target relationship of UsdexStatusNewAPI is deprecated."
+        old = "OldAPI is deprecated. Use UsdexStatusNewAPI instead."
+        legacy = "is deprecated. Use usdexStatus:new:value instead. It will be removed in a future release."
         self.assertEqual(
             result.stdout.splitlines(),
             [
                 f"DeprecationWarning True 8 {old}",
                 f"DeprecationWarning True 9 {old}",
-                f"DeprecationWarning True 12 {legacy}",
-                f"DeprecationWarning True 13 {legacy}",
-                f"DeprecationWarning True 14 {target}",
-                f"DeprecationWarning True 15 {target}",
-                "DeprecationWarning True 17 UsdexStatusOldBase is deprecated.",
+                f"DeprecationWarning True 12 NewAPI.CreateLegacyValueAttr() {legacy}",
+                f"DeprecationWarning True 13 NewAPI.GetLegacyValueAttr() {legacy}",
+                "DeprecationWarning True 14 NewAPI.CreateTargetRel() is deprecated.",
+                "DeprecationWarning True 15 NewAPI.GetTargetRel() is deprecated.",
+                "DeprecationWarning True 17 OldBase is deprecated.",
+                # __deprecated__ as warnings.deprecated sets it, without changing the names of the methods, or setting it on subclasses
+                f"{old} NewAPI.GetTargetRel() is deprecated. GetTargetRel False",
             ],
         )
 
-        # the helpers of deprecated schemas & properties are only in the packages of the libraries that have any
-        self.assertIn("def warnDeprecated(", (out / "usdexStatus" / "_utils.py").read_text())
-        self.assertNotIn("def getMultipleApplyInstanceNames(", (out / "usdexStatus" / "_utils.py").read_text())
-        small = self.generate(self.root / "usdexSmall", self.writeSchema(smallSchema("usdexSmall"), "small.usda"))
-        self.assertNotIn("def warnDeprecated(", (small / "usdexSmall" / "_utils.py").read_text())
+        # the helpers of deprecated schemas & properties, & their imports, are only in the packages of the libraries that have any
+        helpers = (out / "usdexStatus" / "_utils.py").read_text()
+        self.assertIn("def deprecated(", helpers)
+        self.assertIn("import warnings\n", helpers)
+        self.assertNotIn("def getMultipleApplyInstanceNames(", helpers)
+        self.assertNotIn("usdexGenSchema", helpers.split("\n", 1)[1])
+        small = (
+            self.generate(self.root / "usdexSmall", self.writeSchema(smallSchema("usdexSmall"), "small.usda")) / "usdexSmall" / "_utils.py"
+        ).read_text()
+        self.assertNotIn("deprecated", small)
+        for name in ("import functools", "import sys", "import warnings", "Callable", "TypeVar"):
+            with self.subTest(name):
+                self.assertNotIn(name, small)
+        self.assertIn("from typing import Any, Dict, List, Optional, Sequence, Tuple, Union\n", small)
 
     def testInvalidStatus(self):
         for key in ("usdexDeprecated", "usdexExperimental"):

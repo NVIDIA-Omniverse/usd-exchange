@@ -9,6 +9,7 @@ import importlib
 import json
 import keyword
 import os
+import re
 from typing import Dict, List, Optional, Sequence, Tuple
 
 KEY = "usdexGenerateBinarylessAPI"
@@ -87,11 +88,11 @@ def _isPythonName(name: str) -> bool:
     return name.isidentifier() and not keyword.iskeyword(name)
 
 
-def _pythonDoc(doc: Optional[str], default: str, indent: str, notices: Sequence[str] = ()) -> str:
+def _pythonDoc(doc: Optional[str], default: str, indent: str, warnings: Sequence[Sequence[str]] = ()) -> str:
     lines = [line.strip() for line in (doc or "").strip().split("\n")]
     text = f"\n{indent}".join(lines).strip() or default
-    for notice in notices:
-        text += f"\n\n{indent}.. warning::\n{indent}    {notice}"
+    for warning in warnings:
+        text += f"\n\n{indent}.. warning::" + "".join(f"\n{indent}    {line}" for line in warning)
     text = text.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
     # a quote at the end would run into the docstring's closing quotes
     return text[:-1] + '\\"' if text.endswith('"') else text
@@ -110,8 +111,8 @@ def _cppString(text: str) -> str:
     return f'"{"".join(escaped)}"'
 
 
-def _notice(customData: dict, key: str, subject: str) -> Optional[str]:
-    """The notice of a schema or property that is experimental or deprecated, as usdexExperimental or usdexDeprecated marks it"""
+def _note(customData: dict, key: str, subject: str) -> Optional[List[str]]:
+    """The lines of the note on a schema or property that usdexExperimental or usdexDeprecated marks, none without a note, or None if unmarked"""
     value = customData.get(key, False)
     if not isinstance(value, (bool, str)):
         raise Error(
@@ -119,32 +120,73 @@ def _notice(customData: dict, key: str, subject: str) -> Optional[str]:
         )
     if not value:
         return None
-    status = "deprecated" if key == DEPRECATED_KEY else "experimental"
-    note = " ".join(value.split()) if isinstance(value, str) else ""
-    return f"{subject} is {status}." + (f" {note}" if note else "")
+    return [line.strip() for line in value.split("\n") if line.strip()] if isinstance(value, str) else []
 
 
-def _notices(customData: dict, subject: str) -> Dict[str, Optional[str]]:
-    return {"deprecated": _notice(customData, DEPRECATED_KEY, subject), "experimental": _notice(customData, EXPERIMENTAL_KEY, subject)}
+def _statement(kind: str, status: str, note: Sequence[str]) -> List[str]:
+    """The lines that document the status of a schema or property, e.g. 'This schema is deprecated. Use ExampleRig instead.'"""
+    statement = f"This {kind} is {status}."
+    return [f"{statement} {note[0]}" if note else statement, *note[1:]]
 
 
-def _noticeList(notices: Dict[str, Optional[str]]) -> List[str]:
-    return [notice for notice in (notices.get("deprecated"), notices.get("experimental")) if notice]
+def _status(customData: dict, subject: str, kind: str) -> dict:
+    """Whether a schema or property is deprecated or experimental, with their notes, & the paragraphs that document them"""
+    deprecated = _note(customData, DEPRECATED_KEY, subject)
+    experimental = _note(customData, EXPERIMENTAL_KEY, subject)
+    pythonDoc, doxygen = [], []
+    if deprecated is not None:
+        pythonDoc.append(_statement(kind, "deprecated", deprecated))
+        # Doxygen titles the paragraph as deprecated
+        doxygen.append(("\\deprecated", deprecated or _statement(kind, "deprecated", [])))
+    if experimental is not None:
+        pythonDoc.append(_statement(kind, "experimental", experimental))
+        doxygen.append(("\\warning", _statement(kind, "experimental", experimental)))
+    return {"deprecated": deprecated, "experimental": experimental, "pythonDoc": pythonDoc, "doxygen": doxygen}
 
 
-def _declaresDeprecated(classNotices: dict) -> bool:
+def _declaresDeprecated(classStatus: dict) -> bool:
     """Whether a schema, or any property it generates accessors for, is deprecated"""
-    return bool(classNotices["schema"]["deprecated"] or any(prop["deprecated"] for prop in classNotices["properties"].values()))
+    return classStatus["schema"]["deprecated"] is not None or any(prop["deprecated"] is not None for prop in classStatus["properties"].values())
+
+
+def _deprecationMessage(name: str, note: Sequence[str]) -> str:
+    """The message of the DeprecationWarning that the use of a deprecated Python class or method issues"""
+    return " ".join([f"{name} is deprecated.", *note])
+
+
+def _cppDeprecated(note: Sequence[str]) -> str:
+    """The attribute of a deprecated C++ class or method, whose name the compilers already include in their warnings"""
+    return f"[[deprecated({_cppString(' '.join(note))})]]" if note else "[[deprecated]]"
+
+
+def _pruneImports(module: str) -> str:
+    """A module without the imports that only its omitted sections used"""
+    lines = module.split("\n")
+    kept = []
+    for index, line in enumerate(lines):
+        if line.startswith(("import ", "from ")):
+            rest = "\n".join(lines[:index] + lines[index + 1 :])
+        if line.startswith("import "):
+            if re.search(rf"\b{re.escape(line[len('import '):])}\.", rest):
+                kept.append(line)
+        elif line.startswith("from ") and " import " in line:
+            source, names = line.split(" import ")
+            used = [name for name in names.split(", ") if re.search(rf"\b{re.escape(name)}\b", rest)]
+            if used:
+                kept.append(f"{source} import {', '.join(used)}")
+        else:
+            kept.append(line)
+    return "\n".join(kept)
 
 
 def _omitSections(helper: str, used: Dict[str, bool]) -> str:
-    """The helper module without its optional sections whose helpers the package does not use"""
+    """The helper module without its optional sections whose helpers the package does not use, the comments that start them, or their imports"""
     starts = sorted((helper.index(marker), marker) for marker in used)
     ends = [start for start, _ in starts[1:]] + [len(helper)]
     for (start, marker), end in reversed(list(zip(starts, ends))):
-        if not used[marker]:
-            helper = helper[:start] + helper[end:]
-    return helper.rstrip("\n") + "\n"
+        section = helper[start + len(marker) : end].lstrip("\n") if used[marker] else ""
+        helper = helper[:start] + section + helper[end:]
+    return _pruneImports(helper.rstrip("\n") + "\n")
 
 
 def _sortedByInheritance(classes: list) -> list:
@@ -213,23 +255,21 @@ class _Generator:
                     "Set its className or fileName customData to change it."
                 )
         self._checkSupported()
-        self.notices = {cls.cppClassName: self._classNotices(cls) for cls in self.classes}
+        self.statuses = {cls.cppClassName: self._classStatus(cls) for cls in self.classes}
 
-    def _classNotices(self, cls) -> dict:
-        """The notices of a schema & of the properties it generates accessors for, which usdGenSchema strips from the registry"""
+    def _classStatus(self, cls) -> dict:
+        """The status of a schema & of the properties it generates accessors for, which usdGenSchema strips from the registry"""
         properties = {}
         for kind, props in (("attribute", cls.attrs), ("relationship", cls.rels)):
             for prop in props.values():
                 if prop.apiName:
-                    properties[prop.name] = _notices(prop.customData, f"The {prop.generatedSchemaPropName} {kind} of {cls.usdPrimTypeName}")
-        return {"schema": _notices(cls.customData, cls.usdPrimTypeName), "properties": properties}
+                    properties[prop.name] = _status(prop.customData, f"The {prop.generatedSchemaPropName} {kind} of {cls.usdPrimTypeName}", kind)
+        return {"schema": _status(cls.customData, cls.usdPrimTypeName, "schema"), "properties": properties}
 
-    def _usesDeprecated(self, cls) -> bool:
-        """Whether a schema's header declares anything deprecated, or inherits from a deprecated schema of its own or another binaryless library"""
-        if _declaresDeprecated(self.notices[cls.cppClassName]):
-            return True
-        if cls.parentCppClassName in self.notices:
-            return bool(self.notices[cls.parentCppClassName]["schema"]["deprecated"])
+    def _inheritsDeprecated(self, cls) -> bool:
+        """Whether a schema inherits from a deprecated schema of its own or another binaryless library, whose header would then warn"""
+        if cls.parentCppClassName in self.statuses:
+            return self.statuses[cls.parentCppClassName]["schema"]["deprecated"] is not None
         binaryless = self._binarylessParent(cls)
         return bool(binaryless and binaryless["customData"].get(DEPRECATED_KEY))
 
@@ -364,7 +404,7 @@ class _Generator:
         )
         env.tests["pythonKeyword"] = keyword.iskeyword
         env.filters["pythonString"] = json.dumps
-        env.filters["cppString"] = _cppString
+        env.globals.update(deprecationMessage=_deprecationMessage, cppDeprecated=_cppDeprecated)
 
         attrNames: Dict[str, List[str]] = {}
         for cls in self.classes:
@@ -386,8 +426,8 @@ class _Generator:
                     hasTokenAttrs=hasTokenAttrs,
                     parentInclude=parentIncludes[cls.cppClassName],
                     attrNames=attrNames,
-                    notices=self.notices[cls.cppClassName],
-                    usesDeprecated=self._usesDeprecated(cls),
+                    status=self.statuses[cls.cppClassName],
+                    inheritsDeprecated=self._inheritsDeprecated(cls),
                 ),
             )
 
@@ -400,14 +440,14 @@ class _Generator:
         helper = helper[helper.index('"""') :]
         used = {
             _MULTIPLE_APPLY_HELPERS: any(cls.isMultipleApply for cls in self.classes),
-            _DEPRECATION_HELPERS: any(_declaresDeprecated(notices) for notices in self.notices.values()),
+            _DEPRECATION_HELPERS: any(_declaresDeprecated(status) for status in self.statuses.values()),
         }
         helper = _omitSections(helper, used)
         writer.write(f"{package}/{_HELPER}.py", f"# {_GENERATED}\n\n{helper}")
         classTemplate = env.get_template("pythonClass.py")
         for cls in self.classes:
             props = [*(cls.attrs[name] for name in cls.attrOrder), *(cls.rels[name] for name in cls.relOrder)]
-            notices = self.notices[cls.cppClassName]
+            status = self.statuses[cls.cppClassName]
             parent = pythonParents[cls.cppClassName]
             typingNames, imports = self._pythonImports(cls, parent)
             writer.write(
@@ -419,7 +459,7 @@ class _Generator:
                         "inheritedNames": parent["inheritedNames"],
                         "kind": cls.schemaKindEnumValue.split("::")[-1],
                         "doc": _pythonDoc(
-                            cls.doc.replace("\n/// ", "\n"), f"The {cls.usdPrimTypeName} schema", " " * 4, _noticeList(notices["schema"])
+                            cls.doc.replace("\n/// ", "\n"), f"The {cls.usdPrimTypeName} schema", " " * 4, status["schema"]["pythonDoc"]
                         ),
                     },
                     localParent=parent.get("localParent"),
@@ -432,11 +472,11 @@ class _Generator:
                             prop.documentation,
                             f"The {prop.generatedSchemaPropName} property",
                             " " * 8,
-                            _noticeList(notices["properties"].get(prop.name, {})),
+                            status["properties"][prop.name]["pythonDoc"] if prop.name in status["properties"] else (),
                         )
                         for prop in props
                     },
-                    notices=notices,
+                    status=status,
                 ),
             )
 

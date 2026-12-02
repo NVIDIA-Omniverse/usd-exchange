@@ -74,7 +74,7 @@
   - It covers typed, single-apply, multiple-apply & non-applied API schemas, inheritance from the schemas of the same library, of other binaryless libraries & of codeful libraries, attributes, relationships & tokens
   - The package of a library without multiple-apply schemas omits the helpers that only multiple-apply schemas use
   - `usdexExperimental` & `usdexDeprecated` customData can mark a schema or a property as experimental or deprecated, with an optional note, which the generated documentation includes
-    - The C++ classes of deprecated schemas & the accessors of deprecated properties are declared `[[deprecated]]`, and in Python, they issue a `DeprecationWarning` where they are used
+    - The classes of deprecated schemas & the accessors of deprecated properties are declared `[[deprecated]]` in C++, and decorated in Python to issue a `DeprecationWarning` where they are used, as `@warnings.deprecated` does
   - A binaryless library's `libraryPath` locates its headers for the libraries that inherit from its schemas. It does not change the codeless plugin
   - Generating a binaryless schema without `skipCodeGeneration = true`, with custom code, or with `--namespace`, reports an error. Without `usdexGenerateBinarylessAPI`, the output is unchanged
 - Added the `test_usdex_binaryless` & `test_usdex_codeful` C++ tests, which build the same tests against the binaryless headers & a codeful build of a test schema

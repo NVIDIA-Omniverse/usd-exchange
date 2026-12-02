@@ -506,7 +506,7 @@ To find those classes, `usdexGenSchema` reads two settings from the other librar
 
 ### Experimental and Deprecated Schemas
 
-To mark a schema or a property as experimental or deprecated, set `usdexExperimental` or `usdexDeprecated` in its customData. Set either one to `true`, or to a note that follows the standard notice, such as what replaces a deprecated schema or property:
+To mark a schema or a property as experimental or deprecated, set `usdexExperimental` or `usdexDeprecated` in its customData. Set either one to `true`, or to a note, such as what replaces a deprecated schema or property. A note can span several lines, which its documentation keeps:
 
 ```usda
 class "ExampleSensorAPI" (
@@ -515,7 +515,8 @@ class "ExampleSensorAPI" (
     customData = {
         token apiSchemaType = "singleApply"
         string className = "SensorAPI"
-        string usdexDeprecated = "Use ExampleSensorRig instead."
+        string usdexDeprecated = """Use ExampleSensorRig instead.
+            It will be removed in a future release."""
     }
 )
 {
@@ -529,12 +530,12 @@ class "ExampleSensorAPI" (
 }
 ```
 
-The notices read "ExampleSensorAPI is deprecated. Use ExampleSensorRig instead." and "The example:sensor:range attribute of ExampleSensorAPI is experimental." `usdexGenSchema` adds them to the documentation of the generated classes and accessors, as `.. warning::` admonitions in Python, and as `\deprecated` or `\warning` paragraphs in C++. A deprecated schema or property also warns where code uses it:
+`usdexGenSchema` documents each status at the end of the documentation of the generated class or accessors, e.g. "This schema is deprecated. Use ExampleSensorRig instead." and "This attribute is experimental.", as `.. warning::` admonitions in Python, and as `\deprecated` or `\warning` paragraphs in C++. A deprecated schema or property also warns where code uses it:
 
-- **In C++**, the class of a deprecated schema, and the `Get` and `Create` accessors of a deprecated property, are declared `[[deprecated]]`, so compilers warn where your code uses them. The generated headers don't warn of their own uses, such as a schema that inherits from a deprecated schema.
-- **In Python**, the generated code issues a `DeprecationWarning`, attributed to the calling code, whenever the class of a deprecated schema is constructed, including by its `Get()`, `Apply()`, `Define()`, and `GetAll()` methods, or its `CanApply()` is called. The accessors of a deprecated property warn whenever they are called. Schemas that inherit from a deprecated schema don't warn. Python shows these warnings for code that runs as `__main__`, and test runners such as `pytest` show them too.
+- **In C++**, the class of a deprecated schema, and the `Get` and `Create` accessors of a deprecated property, are declared `[[deprecated("<note>")]]`, so compilers warn where code uses them, e.g. `'ExampleSensorAPI' is deprecated: Use ExampleSensorRig instead. It will be removed in a future release.` The generated header of a class that inherits from a deprecated class doesn't warn because of it.
+- **In Python**, the class of a deprecated schema, and the `Get` and `Create` accessors of a deprecated property, are decorated with `@_utils.deprecated("<message>")`, which works like Python 3.13's `@warnings.deprecated`. Each use issues a `DeprecationWarning` that is attributed to the calling code, e.g. `SensorAPI is deprecated. Use ExampleSensorRig instead. It will be removed in a future release.` or `SensorAPI.GetRangeAttr() is deprecated.` A class warns whenever it is constructed, including by its `Get()`, `Apply()`, `Define()`, and `GetAll()` methods, and whenever its `CanApply()` is called. The classes of the schemas that inherit from a deprecated schema don't warn. Python shows these warnings for code that runs as `__main__`, and test runners such as `pytest` show them too.
 
-`usdGenSchema` doesn't keep either status in `generatedSchema.usda`, so they only apply to the generated API, and a codeful build of the same schema ignores them.
+`usdGenSchema` doesn't keep either status in `generatedSchema.usda`, so they only apply to the generated API, and a codeful build of the same schema ignores them. The schemas that include a deprecated API schema as a built-in schema don't warn either.
 
 ### Distributing a Binaryless Schema
 

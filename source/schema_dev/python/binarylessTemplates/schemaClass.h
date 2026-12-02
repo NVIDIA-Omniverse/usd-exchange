@@ -36,17 +36,6 @@
 #include <string>
 #include <vector>
 {% endif %}
-{% if usesDeprecated %}
-
-// Deprecated declarations only warn where code outside of this header uses them
-#if defined(_MSC_VER)
-#pragma warning(push)
-#pragma warning(disable : 4996)
-#elif defined(__GNUC__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#endif
-{% endif %}
 
 {% if useExportAPI %}
 {{ namespaceOpen }}
@@ -54,6 +43,17 @@
 {% endif %}
 class SdfAssetPath;
 
+{% if inheritsDeprecated %}
+// Inheriting from the deprecated {{ cls.parentCppClassName }} would otherwise warn here, rather than where code uses {{ cls.cppClassName }}
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4996)
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+
+{% endif %}
 // -------------------------------------------------------------------------- //
 // {{ Upper(cls.usdPrimTypeName) }}{{' ' * (74 - cls.usdPrimTypeName|count)}} //
 // -------------------------------------------------------------------------- //
@@ -63,14 +63,10 @@ class SdfAssetPath;
 {% if cls.doc -%}
 /// {{ cls.doc }}
 {% endif %}
-{% if notices.schema.deprecated %}
+{% for command, lines in status.schema.doxygen %}
 ///
-/// \deprecated {{ notices.schema.deprecated }}
-{% endif %}
-{% if notices.schema.experimental %}
-///
-/// \warning {{ notices.schema.experimental }}
-{% endif %}
+/// {{ command }} {{ lines|join("\n/// ") }}
+{% endfor %}
 {% if cls.doc and hasTokenAttrs -%}
 ///
 {%endif%}
@@ -84,7 +80,12 @@ class SdfAssetPath;
 /// This class is generated for a binaryless schema: it is defined inline, so it requires no schema library.
 /// Register the schema's plugin with OpenUSD before using it.
 ///
-class {% if notices.schema.deprecated %}[[deprecated({{ notices.schema.deprecated|cppString }})]] {% endif %}{{ cls.cppClassName }} : public {{ cls.parentCppClassName }}
+{% if status.schema.deprecated is not none %}
+class {{ cppDeprecated(status.schema.deprecated) }}
+{{ cls.cppClassName }} : public {{ cls.parentCppClassName }}
+{% else %}
+class {{ cls.cppClassName }} : public {{ cls.parentCppClassName }}
+{% endif %}
 {
 public:
     /// Compile time constant representing what kind of schema this class is.
@@ -501,15 +502,11 @@ public:
     // --------------------------------------------------------------------- //
     /// {{ attr.doc }}
     ///
-{% set propertyNotices = notices.properties[attr.name] %}
-{% if propertyNotices.deprecated %}
-    /// \deprecated {{ propertyNotices.deprecated }}
+{% set propertyStatus = status.properties[attr.name] %}
+{% for command, lines in propertyStatus.doxygen %}
+    /// {{ command }} {{ lines|join("\n    /// ") }}
     ///
-{% endif %}
-{% if propertyNotices.experimental %}
-    /// \warning {{ propertyNotices.experimental }}
-    ///
-{% endif %}
+{% endfor %}
 {% if attr.details %}
     /// | ||
     /// | -- | -- |
@@ -517,8 +514,8 @@ public:
     /// | {{ detail[0] }} | {{ detail[1] }} |
 {% endfor %}
 {% endif %}
-{% if propertyNotices.deprecated %}
-    [[deprecated({{ propertyNotices.deprecated|cppString }})]]
+{% if propertyStatus.deprecated is not none %}
+    {{ cppDeprecated(propertyStatus.deprecated) }}
 {% endif %}
     UsdAttribute Get{{ Proper(attr.apiName) }}Attr() const
     {
@@ -537,8 +534,8 @@ public:
     /// If specified, author \p defaultValue as the attribute's default,
     /// sparsely (when it makes sense to do so) if \p writeSparsely is \c true -
     /// the default for \p writeSparsely is \c false.
-{% if propertyNotices.deprecated %}
-    [[deprecated({{ propertyNotices.deprecated|cppString }})]]
+{% if propertyStatus.deprecated is not none %}
+    {{ cppDeprecated(propertyStatus.deprecated) }}
 {% endif %}
     UsdAttribute Create{{ Proper(attr.apiName) }}Attr(VtValue const &defaultValue = VtValue(), bool writeSparsely=false) const
     {
@@ -569,20 +566,16 @@ public:
     // --------------------------------------------------------------------- //
     /// {{ rel.doc }}
     ///
-{% set propertyNotices = notices.properties[rel.name] %}
-{% if propertyNotices.deprecated %}
-    /// \deprecated {{ propertyNotices.deprecated }}
+{% set propertyStatus = status.properties[rel.name] %}
+{% for command, lines in propertyStatus.doxygen %}
+    /// {{ command }} {{ lines|join("\n    /// ") }}
     ///
-{% endif %}
-{% if propertyNotices.experimental %}
-    /// \warning {{ propertyNotices.experimental }}
-    ///
-{% endif %}
+{% endfor %}
 {% for detail in rel.details %}
     /// \n  {{ detail[0] }}: {{ detail[1] }}
 {% endfor %}
-{% if propertyNotices.deprecated %}
-    [[deprecated({{ propertyNotices.deprecated|cppString }})]]
+{% if propertyStatus.deprecated is not none %}
+    {{ cppDeprecated(propertyStatus.deprecated) }}
 {% endif %}
     UsdRelationship Get{{ Proper(rel.apiName) }}Rel() const
     {
@@ -598,8 +591,8 @@ public:
 
     /// See Get{{ Proper(rel.apiName) }}Rel(), and also
     /// \ref Usd_Create_Or_Get_Property for when to use Get vs Create
-{% if propertyNotices.deprecated %}
-    [[deprecated({{ propertyNotices.deprecated|cppString }})]]
+{% if propertyStatus.deprecated is not none %}
+    {{ cppDeprecated(propertyStatus.deprecated) }}
 {% endif %}
     UsdRelationship Create{{ Proper(rel.apiName) }}Rel() const
     {
@@ -617,17 +610,16 @@ public:
 {% endif %}
 {% endfor %}
 };
-
-{% if useExportAPI %}
-{{ namespaceClose }}
-
-{% endif %}
-{% if usesDeprecated %}
+{% if inheritsDeprecated %}
 #if defined(_MSC_VER)
 #pragma warning(pop)
 #elif defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
+{% endif %}
+
+{% if useExportAPI %}
+{{ namespaceClose }}
 
 {% endif %}
 #endif
