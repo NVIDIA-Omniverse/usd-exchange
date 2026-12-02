@@ -1,4 +1,4 @@
-# 3.1.0rc2
+# 3.1.0rc3
 
 ## Core
 
@@ -79,7 +79,9 @@
   - A binaryless library's `libraryPath` locates its headers for the libraries that inherit from its schemas. It does not change the codeless plugin
   - Generating a binaryless schema without `skipCodeGeneration = true`, with custom code, or with `--namespace`, reports an error. Without `usdexGenerateBinarylessAPI`, the output is unchanged
 - Added the `test_usdex_binaryless` & `test_usdex_codeful` C++ tests, which build the same tests against the binaryless headers & a codeful build of a test schema
-  - The build generates both from the test schema with the OpenUSD it builds against, which requires Jinja2 when configuring. `repo build` stages it, & other builds set `USDEX_SCHEMA_DEV_PYTHONPATH` to enable the tests
+  - The build generates both from the test schema with the OpenUSD it builds against, which requires OpenUSD's Python modules & Jinja2 when configuring
+  - They build whenever the Python the bindings build against can import both, finding OpenUSD's modules in `lib/python` or the `site-packages` layout under the OpenUSD root, or on its own path. Otherwise they're skipped, e.g. when cross compiling
+  - `USDEX_SCHEMA_DEV_PYTHONPATH` adds Python paths to search, & makes a failure to generate an error. `repo build` sets it to the Jinja2 it stages
   - The `schema_dev` tests compare its Python package with the codeful build's compiled bindings
 
 - Added building the C++ libraries for WebAssembly with Emscripten, against an OpenUSD built for WebAssembly
@@ -100,10 +102,10 @@
 - Added CMake options for distributions that package the SDK, each defaulting to the complete runtime tree
   - `USDEX_WARNINGS_AS_ERRORS` treats compiler warnings as errors in the SDK's own sources
   - `USDEX_INSTALL_DEV_TOOLS` installs the `dev/tools` that `install_usdex` runs from
-  - `USDEX_INSTALL_TESTS` installs `test_usdex_core` when `USDEX_BUILD_TESTS` is `ON`
+  - `USDEX_INSTALL_TESTS` installs `test_usdex_core`, & the binaryless schema parity tests when they are built, when `USDEX_BUILD_TESTS` is `ON`
   - `USDEX_BUILD_SCHEMA_DEV` builds `usdex.schema_dev`, its `usdexGenSchema` launcher & their tests alongside the Python bindings
   - `USDEX_INSTALL_SCHEMA_DEV_LAUNCHER` installs the `usdexGenSchema` launcher alongside the Python bindings
-- `test_usdex_core` is registered with CTest, so `ctest` runs it from the build tree
+- `test_usdex_core` & the binaryless schema parity tests are registered with CTest, so `ctest` runs them from the build tree
 
 ### Fixes
 
