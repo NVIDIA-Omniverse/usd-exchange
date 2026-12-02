@@ -26,6 +26,8 @@ _TEMPLATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "binaryles
 _HELPER = "_utils"
 # the modules of the Python package besides those of its classes
 _PACKAGE_MODULES = {"__init__", "tokens", _HELPER}
+# the comment that starts the helpers of multiple-apply schemas in _utils.py
+_MULTIPLE_APPLY_HELPERS = "# The helpers of multiple-apply schemas, which usdexGenSchema omits from the packages of libraries without any\n"
 
 
 class Error(Exception):
@@ -322,6 +324,12 @@ class _Generator:
             helper = f.read()
         # without the SDK's own license header, as the generated package belongs to the schema, whose license header covers it
         helper = helper[helper.index('"""') :]
+        start = helper.index(_MULTIPLE_APPLY_HELPERS)
+        if any(cls.isMultipleApply for cls in self.classes):
+            # without the comment, which is about generating the module rather than its helpers
+            helper = helper[:start] + helper[start + len(_MULTIPLE_APPLY_HELPERS) :].lstrip("\n")
+        else:
+            helper = helper[:start].rstrip("\n") + "\n"
         writer.write(f"{package}/{_HELPER}.py", f"# {_GENERATED}\n\n{helper}")
         classTemplate = env.get_template("pythonClass.py")
         for cls in self.classes:
