@@ -20,6 +20,9 @@ from .{{ localParent.module }} import {{ localParent.className }}
 {% set instance = ", _utils.getInstanceName(self)" if cls.isMultipleApply else "" %}
 
 
+{% if status.schema.deprecated is not none %}
+@_utils.deprecated({{ deprecationMessage(cls.className, status.schema.deprecated)|pythonString }})
+{% endif %}
 class {{ cls.className }}({{ py.base }}):
     """{{ py.doc }}"""
 
@@ -177,11 +180,18 @@ class {{ cls.className }}({{ py.base }}):
 {% else %}
 {% set propertyName = "Tokens." ~ attr.name %}
 {% endif %}
+{% set propertyDeprecated = status.properties[attr.name].deprecated %}
 
+{% if propertyDeprecated is not none %}
+    @_utils.deprecated({{ deprecationMessage(cls.className ~ ".Get" ~ Proper(attr.apiName) ~ "Attr()", propertyDeprecated)|pythonString }})
+{% endif %}
     def Get{{ Proper(attr.apiName) }}Attr(self) -> Usd.Attribute:
         """{{ propertyDocs[attr.name] }}"""
         return self.GetPrim().GetAttribute({{ propertyName }})
 
+{% if propertyDeprecated is not none %}
+    @_utils.deprecated({{ deprecationMessage(cls.className ~ ".Create" ~ Proper(attr.apiName) ~ "Attr()", propertyDeprecated)|pythonString }})
+{% endif %}
     def Create{{ Proper(attr.apiName) }}Attr(self, defaultValue: Any = None, writeSparsely: bool = False) -> Usd.Attribute:
         """See Get{{ Proper(attr.apiName) }}Attr(). If specified, author ``defaultValue`` as the attribute's default, sparsely if ``writeSparsely`` is true"""
         return _utils.createAttr(
@@ -203,11 +213,18 @@ class {{ cls.className }}({{ py.base }}):
 {% else %}
 {% set propertyName = "Tokens." ~ rel.name %}
 {% endif %}
+{% set propertyDeprecated = status.properties[rel.name].deprecated %}
 
+{% if propertyDeprecated is not none %}
+    @_utils.deprecated({{ deprecationMessage(cls.className ~ ".Get" ~ Proper(rel.apiName) ~ "Rel()", propertyDeprecated)|pythonString }})
+{% endif %}
     def Get{{ Proper(rel.apiName) }}Rel(self) -> Usd.Relationship:
         """{{ propertyDocs[rel.name] }}"""
         return self.GetPrim().GetRelationship({{ propertyName }})
 
+{% if propertyDeprecated is not none %}
+    @_utils.deprecated({{ deprecationMessage(cls.className ~ ".Create" ~ Proper(rel.apiName) ~ "Rel()", propertyDeprecated)|pythonString }})
+{% endif %}
     def Create{{ Proper(rel.apiName) }}Rel(self) -> Usd.Relationship:
         """See Get{{ Proper(rel.apiName) }}Rel()"""
         return self.GetPrim().CreateRelationship({{ propertyName }}, {{ rel.custom }})

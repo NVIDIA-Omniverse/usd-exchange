@@ -8,6 +8,8 @@
 #include "usdexParity/rig.h"
 #include "usdexParity/tokens.h"
 #ifdef USDEX_PARITY_DERIVED_PLUGIN_DIR
+#include "usdexParityDerived/legacyBase.h"
+#include "usdexParityDerived/legacyThing.h"
 #include "usdexParityDerived/rig.h"
 #endif
 
@@ -397,5 +399,36 @@ TEST_CASE("Typed schemas of another binaryless library")
     const TfTokenVector& rigNames = UsdexParityRig::GetSchemaAttributeNames(true);
     CHECK(names.size() == rigNames.size() + 1);
     CHECK(names.back() == UsdexParityDerivedTokens->parityDerivedRigLevel);
+}
+
+TEST_CASE("Deprecated schemas & properties")
+{
+    UsdStageRefPtr stage = UsdStage::CreateInMemory();
+    // a schema that inherits from a deprecated schema is not deprecated itself
+    UsdexParityDerivedLegacyThing thing = UsdexParityDerivedLegacyThing::Define(stage, SdfPath("/thing"));
+    REQUIRE(thing);
+    CHECK(thing.GetPrim().GetTypeName() == TfToken("ParityDerivedLegacyThing"));
+
+    // uses of the deprecated declarations warn outside of their headers, which would fail this build that treats warnings as errors
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4996)
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+    CHECK(TfType::Find<UsdexParityDerivedLegacyThing>().IsA<UsdexParityDerivedLegacyBase>());
+    CHECK(UsdexParityDerivedLegacyBase(thing.GetPrim()));
+    int count = 0;
+    CHECK(thing.GetCountAttr().Get(&count));
+    CHECK(count == 1);
+    CHECK(thing.CreateCountAttr(VtValue(5)));
+    CHECK(thing.GetCountAttr().Get(&count));
+    CHECK(count == 5);
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 }
 #endif

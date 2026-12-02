@@ -32,3 +32,32 @@ class ParityDerivedRig "ParityDerivedRig" (
         }
     )
 }
+
+class "ParityDerivedLegacyBase" (
+    inherits = </Typed>
+    doc = "An abstract typed schema, which is deprecated."
+    customData = {
+        string className = "LegacyBase"
+        string usdexDeprecated = "Use ParityDerivedRig instead."
+    }
+)
+{
+    int parityDerived:legacy:count = 1 (
+        doc = "An int with a fallback, which is deprecated."
+        customData = {
+            string apiName = "count"
+            bool usdexDeprecated = true
+        }
+    )
+}
+
+class ParityDerivedLegacyThing "ParityDerivedLegacyThing" (
+    inherits = </ParityDerivedLegacyBase>
+    doc = "A concrete typed schema, which is experimental, & inherits from a deprecated schema."
+    customData = {
+        string className = "LegacyThing"
+        bool usdexExperimental = true
+    }
+)
+{
+}

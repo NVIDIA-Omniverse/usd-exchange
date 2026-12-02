@@ -8,7 +8,10 @@ The compiled Python bindings of a codeful schema call into its C++ library, whic
 OpenUSD's public Python API, so that the generated classes behave as the compiled ones do.
 """
 
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+import functools
+import sys
+import warnings
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, TypeVar, Union
 
 from pxr import Sdf, Tf, Usd
 
@@ -193,3 +196,58 @@ def checkMultipleApplyArguments(prim: Any, name: Any) -> None:
     """Raise the error the compiled bindings raise when a multiple-apply schema is constructed with only one of its arguments"""
     if (prim is None) != (name is None):
         raise TypeError("A multiple-apply schema is constructed with both a prim (or schema object) and an instance name, or with neither")
+
+
+# The helpers of deprecated schemas & properties, which usdexGenSchema omits from the packages of libraries without any
+
+
+_Deprecated = TypeVar("_Deprecated")
+
+
+def _warnDeprecated(message: str) -> None:
+    # attributed to the first caller outside of this package, e.g. to the caller of Apply() rather than to Apply()
+    frame = sys._getframe()
+    stacklevel = 1
+    while frame.f_back is not None and frame.f_globals.get("__package__") == __package__:
+        frame = frame.f_back
+        stacklevel += 1
+    warnings.warn(message, DeprecationWarning, stacklevel=stacklevel)
+
+
+def _deprecatedFunction(function: Callable[..., Any], message: str) -> Callable[..., Any]:
+    @functools.wraps(function)
+    def deprecatedFunction(*args: Any, **kwargs: Any) -> Any:
+        _warnDeprecated(message)
+        return function(*args, **kwargs)
+
+    setattr(deprecatedFunction, "__deprecated__", message)
+    return deprecatedFunction
+
+
+def deprecated(message: str) -> Callable[[_Deprecated], _Deprecated]:
+    """Mark a schema class or an accessor as deprecated, which issues a ``DeprecationWarning`` with ``message`` where it is used
+
+    As with ``warnings.deprecated`` in Python 3.13, the warning is attributed to the code that uses it, and ``__deprecated__`` holds the message.
+    A schema class warns when it is constructed, including by its ``Get()``, ``Apply()`` & ``Define()`` methods, and when its ``CanApply()`` is
+    called. Unlike ``warnings.deprecated``, the classes that inherit from it do not warn.
+    """
+
+    def decorate(target: Any) -> Any:
+        if not isinstance(target, type):
+            return _deprecatedFunction(target, message)
+        init = target.__init__
+
+        @functools.wraps(init)
+        def __init__(self: Any, *args: Any, **kwargs: Any) -> None:
+            if type(self) is target:
+                _warnDeprecated(message)
+            init(self, *args, **kwargs)
+
+        target.__init__ = __init__
+        canApply = target.__dict__.get("CanApply")
+        if isinstance(canApply, staticmethod):
+            target.CanApply = staticmethod(_deprecatedFunction(canApply.__func__, message))
+        target.__deprecated__ = message
+        return target
+
+    return decorate
