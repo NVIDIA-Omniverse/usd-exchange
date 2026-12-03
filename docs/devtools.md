@@ -50,7 +50,7 @@ There are also [CLI examples](https://github.com/NVIDIA-Omniverse/usd-exchange-s
 
 If you are using Python's [unittest framework](https://docs.python.org/3/library/unittest.html) for your regression testing, consider trying the [`usdex.test` python module](./python-usdex-test.rst) in your test suite. It includes a few `unittest.TestCase` derived classes to simplify some common OpenUSD testing scenarios, including the Asset Validator (e.g `self.assertIsValidUsd()`).
 
-NVIDIA's USD Validation can also run C++ validation rules from OpenUSD's [UsdValidatorSuite](https://openusd.org/release/api/class_usd_validator_suite.html#details). If you require pure C++ validation, use the OpenUSD framework directly.
+NVIDIA's USD Validation can also run C++ validation rules from OpenUSD's [UsdValidationValidatorSuite](https://openusd.org/release/api/class_usd_validation_validator_suite.html#details). If you require pure C++ validation, use the OpenUSD framework directly.
 
 ## usdexGenSchema
 

@@ -42,7 +42,7 @@ Accessing the version information is different for each file format. See [USDC V
 
 #### USDC Version Info
 
-[CrateInfo](https://openusd.org/release/api/class_usd_crate_info.html) is a useful class to help determine your software's USDC capabilities.
+[CrateInfo](https://openusd.org/release/api/class_sdf_crate_info.html) is a useful class to help determine your software's USDC capabilities.
 
 ```{eval-rst}
 .. note::
