@@ -307,7 +307,33 @@ We support a range of python versions, but if yours is unsupported, you will nee
 
 The OpenUSD Exchange SDK C++ libraries can be compiled to [WebAssembly](https://webassembly.org) with the [Emscripten](https://emscripten.org) toolchain, against an OpenUSD built for WebAssembly (`build_usd.py --build-target wasm`, OpenUSD 26.03 or newer). WebAssembly is not an officially supported platform, and no WebAssembly packages are published.
 
-Configure with `emcmake` and point `USDEX_USD_ROOT` at the WebAssembly OpenUSD install:
+`usdex::core` links `usdMtlx`, so OpenUSD must be built with MaterialX support. `build_usd.py` can't build MaterialX for WebAssembly and disables that support, so build MaterialX with Emscripten first, as static libraries, and install it to the prefix you'll install OpenUSD to:
+
+```bash
+emcmake cmake -S MaterialX -B build-materialx \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX=/path/to/your/usd-wasm \
+  -DMATERIALX_BUILD_SHARED_LIBS=OFF \
+  -DMATERIALX_BUILD_PYTHON=OFF \
+  -DMATERIALX_BUILD_RENDER=OFF \
+  -DMATERIALX_BUILD_TESTS=OFF \
+  "-DCMAKE_C_FLAGS=-pthread -fexceptions" \
+  "-DCMAKE_CXX_FLAGS=-pthread -fexceptions"
+cmake --build build-materialx
+cmake --install build-materialx
+```
+
+Leave MaterialX's shader generators enabled, as they are by default. Without them, MaterialX doesn't install the standard library that its CMake package and `usdMtlx` require ([MaterialX#3101](https://github.com/AcademySoftwareFoundation/MaterialX/issues/3101)). MaterialX 1.39.5 and older also look for X11 under Emscripten, which fails, so remove the `find_dependency(X11 ...)` call from the installed `lib/cmake/MaterialX/MaterialXConfig.cmake` ([MaterialX#2986](https://github.com/AcademySoftwareFoundation/MaterialX/issues/2986), fixed in 1.39.6).
+
+Then build OpenUSD into the same prefix, enabling MaterialX support:
+
+```bash
+python build_scripts/build_usd.py --build-target wasm \
+  --build-args USD,"-DPXR_ENABLE_MATERIALX_SUPPORT=ON -DMaterialX_DIR=/path/to/your/usd-wasm/lib/cmake/MaterialX" \
+  /path/to/your/usd-wasm
+```
+
+Configure the SDK with `emcmake` and point `USDEX_USD_ROOT` at the WebAssembly OpenUSD install:
 
 ```bash
 emcmake cmake -S . -B build-wasm \
@@ -323,12 +349,25 @@ When targeting WebAssembly:
 - OpenUSD is found through its own CMake package under `USDEX_USD_ROOT`, rather than by library path, because only its exported targets carry the `--embed-file` options that place each `plugInfo.json` and plugin resource in the module's virtual filesystem. Its dependencies (oneTBB, and MaterialX for `usdMtlx`) must be found beneath that root as well.
 - Everything compiled and linked against the SDK uses `-fexceptions` and `-pthread`, matching OpenUSD's WebAssembly build. Emscripten requires both settings to agree at compile and link time; a module linked without `-pthread` runs OpenUSD's threaded code on a single thread. `usdex::core` / `usdex::rtx` propagate both.
 - Every executable must call `usdex_target_link_usd`, which links each OpenUSD archive whole. Otherwise the linker discards the registry functions that register OpenUSD's schemas, file formats, and plugins, since nothing references them directly.
+- Every executable needs more memory than Emscripten's default 16 MiB, or it aborts with `Cannot enlarge memory arrays` before it opens a stage. Link it with `-sALLOW_MEMORY_GROWTH=1`, which lets the module's memory grow with the stages it opens. With threads, Emscripten warns that it may slow memory access from JavaScript; it does not affect the compiled code.
 
 ```cmake
 find_package(usdex REQUIRED)
 add_executable(my_app main.cpp)
 target_link_libraries(my_app PRIVATE usdex::core)
 usdex_target_link_usd(my_app gf sdf tf usd usdGeom)
+target_link_options(my_app PRIVATE
+    "SHELL:-sENVIRONMENT=node"
+    "SHELL:-sALLOW_MEMORY_GROWTH=1"
+)
+```
+
+Emscripten's toolchain only searches for CMake packages beneath its own sysroot, so `CMAKE_PREFIX_PATH` doesn't find the installed SDK. Configure your project with `usdex_DIR` instead, and with the same `USDEX_USD_ROOT` the SDK was built against:
+
+```bash
+emcmake cmake -S . -B build-wasm \
+  -Dusdex_DIR=/path/to/usdex-wasm/lib/cmake/usdex \
+  -DUSDEX_USD_ROOT=/path/to/your/usd-wasm
 ```
 
 The `test_usdex_core` suite (`-DUSDEX_BUILD_TESTS=ON`) runs under the Emscripten SDK's Node.js: `node test_usdex_core.js`.
@@ -352,8 +391,6 @@ target_link_options(my_app PRIVATE
     "SHELL:-sALLOW_MEMORY_GROWTH=1"
 )
 ```
-
-`ALLOW_MEMORY_GROWTH` lets the module's memory grow with the stages it opens. With threads, Emscripten warns that it may slow memory access from JavaScript; it does not affect the compiled code.
 
 OpenUSD dispatches work through oneTBB, which starts worker threads as it needs them and never blocks the main thread waiting for one, so it does not require threads to exist in advance. A browser only starts a new thread after the main thread returns to its event loop. Application code that blocks the main thread waiting on a thread it just created, for example by joining it, hangs. Either create those threads in advance, with `-sPTHREAD_POOL_SIZE` (which accepts an expression such as `navigator.hardwareConcurrency`), or run that code off the main thread.
 
