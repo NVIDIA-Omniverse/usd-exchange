@@ -152,6 +152,7 @@
 - Added the `usd-validate` license to the License Notices
 - Fixed the `usd-validation-nvidia` license in the License Notices, which now comes from its package rather than the usd-exchange license
 - Fixed the USD Validation, wheel install check & extra plugin examples in Dev Tools and the Deployment Guide
+- Fixed the OpenUSD API links to `CrateInfo` in Authoring USD Data & `UsdValidationValidatorSuite` in Dev Tools, which broke when OpenUSD renamed the classes
 - Updated Agent Skills covering OpenUSD 26.11 & Python 3.14, `usdexGenSchema` & binaryless schemas, texture channel selection, animated transforms,
   Python value types for constant primvars, `usd-validation-nvidia` 1.24, and the CMake runtime targets
 
