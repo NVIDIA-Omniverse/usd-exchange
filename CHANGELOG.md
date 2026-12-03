@@ -121,7 +121,8 @@
 - Fixed building from source with CMake on macOS. macOS is still not an officially supported platform, and no macOS packages or wheels are published
   - Configuring fails if `CMAKE_OSX_DEPLOYMENT_TARGET` is older than the macOS the linked OpenUSD requires
 - Fixed `find_package(usdex)` failing when `USDEX_PYTHON_ROOT` is a virtual environment, which the SDK build already accepted
-- Fixed `install_usdex` for OpenUSD 26.08+, which installs its python modules to `site-packages`
+- Fixed `install_usdex` with an OpenUSD 26.08+ built from source & linked in place of the default package, which installs its python modules to `site-packages` rather than `lib/python`
+  - The OpenUSD packages the SDK depends on still install them to `lib/python`
 - Fixed `install_usdex` missing oneTBB on macOS, where its library carries its version before the extension (`libtbb.12.dylib`)
 - Fixed `repo fetch_deps` in other repositories that use the SDK's dev tools, which failed to stage Jinja2 with a target Python they do not fetch
   - Only the SDK's own build stages Jinja2, as `stage_jinja2` in its `[repo_fetch_deps]` config sets
