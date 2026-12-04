@@ -163,6 +163,7 @@
   - The Samples' `build.sh|bat --generate` also installs the default OpenUSD runtime, so a later `install_usdex --usd-version` left a mix of both runtimes
 - Fixed the OpenUSD API links to `CrateInfo` in Authoring USD Data & `UsdValidationValidatorSuite` in Dev Tools, which broke when OpenUSD renamed the classes
 - Fixed the Visual Studio library directories in the Native Application guide, which omitted the oneTBB library directory
+- Fixed the Getting Started example to follow the SDK's authoring conventions, with valid prim names, an authoring metadata variable, `defineXform`, `defineCube` & `saveStage`
 - Updated Agent Skills covering OpenUSD 26.11 & Python 3.14, `usdexGenSchema` & binaryless schemas, texture channel selection, animated transforms,
   Python value types for constant primvars, `usd-validation-nvidia` 1.24, and the CMake runtime targets
 
