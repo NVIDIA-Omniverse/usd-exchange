@@ -342,6 +342,7 @@ usdex/target-deps/tbb/$(CONFIGURATION)/include
 usdex/target-deps/usd-exchange/$(CONFIGURATION)/lib
 usdex/target-deps/python/libs
 usdex/target-deps/usd/$(CONFIGURATION)/lib
+usdex/target-deps/tbb/$(CONFIGURATION)/lib
 ```
 
 #### Compiler Flags from Settings

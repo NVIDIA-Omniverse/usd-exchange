@@ -63,7 +63,7 @@ Verify: `python -c "import usdex.core; print(usdex.core.version())"` should prin
 
 ## Native (C++) install via `install_usdex`
 
-Run from a clone of either `usd-exchange` *or* the [Exchange Samples](https://github.com/NVIDIA-Omniverse/usd-exchange-samples). When run from the Samples repo, run `./repo.sh fetch_deps` (or `.\repo.bat fetch_deps`) first to pull the SDK package that provides the tool.
+Run from a clone of [`usd-exchange`](https://github.com/NVIDIA-Omniverse/usd-exchange) checked out at the release tag you want; it works on a fresh clone, and installs the SDK version in that tag's `CHANGELOG.md` unless `--version` overrides it. Don't run it from the Exchange Samples: they assemble their own `_install` folder when they build, for running the Samples only.
 
 - Release: `./repo.sh install_usdex --config release --install-python-libs`
 - Debug: `./repo.sh install_usdex --config debug --install-python-libs`

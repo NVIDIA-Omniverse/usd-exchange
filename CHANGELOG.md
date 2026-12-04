@@ -93,7 +93,7 @@
   - `usdex_build_options` adds `-fexceptions` and links with `-pthread`, matching OpenUSD's WebAssembly build
   - Building on a Windows host is not supported, as the `--embed-file` options OpenUSD's targets give each executable exceed the Windows command-line length limit
 - Added the `USDEX_PY_UNDEFINED_DYNAMIC_LOOKUP` CMake option for Python interpreters that carry Python statically, defaulting to OpenUSD's own `PXR_PY_UNDEFINED_DYNAMIC_LOOKUP`
-- Added imported CMake targets for the OpenUSD runtime the package locates: `usdex::usd::<library>`, `usdex::tbb` & `usdex::materialx::<library>`, with their library files, Windows import libraries & SONAMEs
+- Added imported CMake targets for the OpenUSD runtime the package locates: `usdex::usd::<library>`, `usdex::tbb` & `usdex::materialx::<library>`, with their library files, Windows import libraries & Linux & macOS SONAMEs
   - `usdex_target_link_usd()` links through them, so the link closure is discoverable from the consuming target, including the MaterialX libraries each OpenUSD library links
   - `usdex::tbb` carries a `TBB_USE_DEBUG` that agrees with the oneTBB it links from `USDEX_TBB_ROOT`, and `__TBB_NO_IMPLICIT_LINKAGE=1` on Windows. A oneTBB found through `find_package(TBB)` carries its own `TBB_USE_DEBUG`
   - `usdex_get_usd_runtime()` returns the runtime targets plus the OpenUSD plugin directories & their destinations, for staging a complete runtime
@@ -161,6 +161,7 @@
 - Fixed the Native Application guide to install the SDK from a clone of the SDK repository rather than from the Samples
   - The Samples' `build.sh|bat --generate` also installs the default OpenUSD runtime, so a later `install_usdex --usd-version` left a mix of both runtimes
 - Fixed the OpenUSD API links to `CrateInfo` in Authoring USD Data & `UsdValidationValidatorSuite` in Dev Tools, which broke when OpenUSD renamed the classes
+- Fixed the Visual Studio library directories in the Native Application guide, which omitted the oneTBB library directory
 - Updated Agent Skills covering OpenUSD 26.11 & Python 3.14, `usdexGenSchema` & binaryless schemas, texture channel selection, animated transforms,
   Python value types for constant primvars, `usd-validation-nvidia` 1.24, and the CMake runtime targets
 
