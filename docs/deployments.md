@@ -327,12 +327,11 @@ cmake --install build-materialx
 
 Leave MaterialX's shader generators enabled, as they are by default. Without them, MaterialX doesn't install the standard library that its CMake package and `usdMtlx` require ([MaterialX#3101](https://github.com/AcademySoftwareFoundation/MaterialX/issues/3101)). MaterialX 1.39.5 and older also look for X11 under Emscripten, which fails, so remove the `find_dependency(X11 ...)` call from the installed `lib/cmake/MaterialX/MaterialXConfig.cmake` ([MaterialX#2986](https://github.com/AcademySoftwareFoundation/MaterialX/issues/2986), fixed in 1.39.6).
 
-Then build OpenUSD into the same prefix, enabling MaterialX support:
+Then build OpenUSD into the same prefix, enabling MaterialX support. Pass the install directory before `--build-args`, which would otherwise take it as another argument:
 
 ```bash
-python build_scripts/build_usd.py --build-target wasm \
-  --build-args USD,"-DPXR_ENABLE_MATERIALX_SUPPORT=ON -DMaterialX_DIR=/path/to/your/usd-wasm/lib/cmake/MaterialX" \
-  /path/to/your/usd-wasm
+python build_scripts/build_usd.py /path/to/your/usd-wasm --build-target wasm \
+  --build-args USD,"-DPXR_ENABLE_MATERIALX_SUPPORT=ON -DMaterialX_DIR=/path/to/your/usd-wasm/lib/cmake/MaterialX"
 ```
 
 Configure the SDK with `emcmake` and point `USDEX_USD_ROOT` at the WebAssembly OpenUSD install:
@@ -364,10 +363,11 @@ target_link_options(my_app PRIVATE
 )
 ```
 
-Emscripten's toolchain only searches for CMake packages beneath its own sysroot, so `CMAKE_PREFIX_PATH` doesn't find the installed SDK. Configure your project with `usdex_DIR` instead, and with the same `USDEX_USD_ROOT` the SDK was built against:
+Emscripten's toolchain only searches for CMake packages beneath its own sysroot, so `CMAKE_PREFIX_PATH` doesn't find the installed SDK. Configure your project with `usdex_DIR` instead, and with the same `USDEX_USD_ROOT` the SDK was built against. Set a build type too: without one, Emscripten links unoptimized code with debug checks, which in a browser logs thread pool errors:
 
 ```bash
 emcmake cmake -S . -B build-wasm \
+  -DCMAKE_BUILD_TYPE=Release \
   -Dusdex_DIR=/path/to/usdex-wasm/lib/cmake/usdex \
   -DUSDEX_USD_ROOT=/path/to/your/usd-wasm
 ```
