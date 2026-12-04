@@ -65,13 +65,17 @@ import pathlib
 import usdex.core
 from pxr import Gf, Usd, UsdGeom
 
+# Describe the application that authors the stage, which is recorded when it is created & saved
+AUTHORING_METADATA = "OpenUSD Exchange SDK Example"
+
 # Create a new USD stage
 identifier = "hello_world.usda"
-stage = usdex.core.createStage(identifier, "Scene", UsdGeom.Tokens.y, 0.01, "OpenUSD Exchange SDK Example")
+stage = usdex.core.createStage(identifier, usdex.core.getValidPrimName("Scene"), UsdGeom.Tokens.y, 0.01, AUTHORING_METADATA)
 
-# Create and Xform and set the transform on it
-xform = usdex.core.defineXform(stage, "/Scene")
-cube = UsdGeom.Cube.Define(stage, xform.GetPrim().GetPath().AppendChild("Cube"))
+# Make the default prim an Xform, define a cube beneath it, and set the cube's transform
+scene = stage.GetDefaultPrim()
+usdex.core.defineXform(scene)
+cube = usdex.core.defineCube(scene, usdex.core.getValidChildName(scene, "Cube"))
 usdex.core.setLocalTransform(
     prim=cube.GetPrim(),
     translation=Gf.Vec3d(10.459, 49.592, 17.792),
@@ -82,7 +86,7 @@ usdex.core.setLocalTransform(
 )
 
 # Save the stage
-stage.Save()
+usdex.core.saveStage(stage, AUTHORING_METADATA)
 
 print(f"Created USD stage '{pathlib.Path('./'+identifier).absolute()}' using:")
 print(f"\tOpenUSD version: {Usd.GetVersion()}")
@@ -96,6 +100,8 @@ python hello_usdex.py
 ```
 
 This will create a `hello_world.usda` file containing a rotated cube primitive.
+
+The script follows the SDK's authoring conventions: `getValidPrimName` & `getValidChildName` make any string a valid prim name, the `define*` functions author each prim with the attributes it needs, and `saveStage` records the authoring metadata along with the save, which it reports with a `Status: ... Saving` message.
 
 ## Try the Samples
 
