@@ -1107,7 +1107,7 @@ void bindMaterialAlgo(module& m)
                 Color is a complex topic in 3D rendering and providing utilities covering the full breadth of color science is beyond the scope of this
                 module. See this [MathWorks article](https://www.mathworks.com/help/images/understanding-color-spaces-and-color-space-conversion.html)
                 for a relatively brief introduction. If you need more specific color handling please use a dedicated color science library like
-                [OpenColorIO](https://opencolorio.org). Components within 1e-6 outside [0, 1] are snapped onto that bound.
+                [OpenColorIO](https://opencolorio.org). Components within 1e-5 outside [0, 1] are snapped onto that bound.
 
             Args:
                 color: sRGB representation of a color to be translated to linear color space
@@ -1133,7 +1133,7 @@ void bindMaterialAlgo(module& m)
                 Color is a complex topic in 3D rendering and providing utilities covering the full breadth of color science is beyond the scope of this
                 module. See this [MathWorks article](https://www.mathworks.com/help/images/understanding-color-spaces-and-color-space-conversion.html)
                 for a relatively brief introduction. If you need more specific color handling please use a dedicated color science library like
-                [OpenColorIO](https://opencolorio.org). Components within 1e-6 outside [0, 1] are snapped onto that bound.
+                [OpenColorIO](https://opencolorio.org). Components within 1e-5 outside [0, 1] are snapped onto that bound.
 
             Args:
                 color: linear representation of a color to be translated to sRGB color space

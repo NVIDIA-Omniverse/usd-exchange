@@ -433,6 +433,10 @@ class MaterialAlgoTest(usdex.test.TestCase):
         endpoints = usdex.core.sRgbToLinear(Gf.Vec3f(0.0, 0.5, 1.0))
         for color in (black, white, endpoints, usdex.core.linearToSrgb(Gf.Vec3f(0.0, 0.5, 1.0))):
             assertInUnitInterval(color)
+        # a zero red channel beside a full green one converts to about -1.1e-6, beyond the material helpers' 1e-6 window
+        for color in (Gf.Vec3f(0.0, 1.0, 0.0), Gf.Vec3f(0.0, 1.0, 0.5), Gf.Vec3f(0.0, 1.0, 1.0)):
+            assertInUnitInterval(usdex.core.linearToSrgb(color))
+            assertInUnitInterval(usdex.core.sRgbToLinear(color))
         self.assertTrue(Gf.IsClose(black, Gf.Vec3f(0.0, 0.0, 0.0), 1e-6))
         self.assertTrue(Gf.IsClose(white, Gf.Vec3f(1.0, 1.0, 1.0), 1e-6))
 

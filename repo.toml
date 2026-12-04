@@ -136,6 +136,8 @@ include = [
     "pytest${shell_ext}"
 ]
 args = ["${test_root}", "whl"]
+# Creating the venv & installing the wheel into it approaches repo_test's 120 s default on its own
+timeout = 600
 # Isolate the wheel under test; the wheel's own libs are self-locating via auditwheel rpaths.
 # Keep only the python runtime libs so the venv interpreter can start
 python_paths = []
@@ -157,6 +159,7 @@ include = [
     "pytest${shell_ext}"
 ]
 args = ["${test_root}", "schema_dev_whl"]
+timeout = 600
 python_paths = []
 library_paths = [
     "$root/_build/target-deps/python/lib",  # for linux
@@ -329,7 +332,7 @@ warn_if_not_exist = true
 enabled = true
 staging_dir = "$root/_build/pyproject"
 install_dir = "$root/_build/packages"
-"platform:windows-x86_64".exclude       = ["*.pdb", "*.exp", "*.lib", "*.exe"]
+"platform:windows-x86_64".exclude       = ["*.pdb", "*.exp", "*.lib", "*.exe", "test_usdex_parity"]
 "platform:linux-x86_64".exclude         = []
 "platform:linux-aarch64".exclude        = []
 

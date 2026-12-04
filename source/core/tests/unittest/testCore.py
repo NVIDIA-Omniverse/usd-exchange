@@ -150,7 +150,7 @@ assert sum(range(10)) == 45
         metadata = importlib.metadata.metadata("usd-exchange")
         description = metadata.get_payload() or metadata.get("Description", "")
         self.assertIn("usd-core", description)
-        self.assertIn("pip install --force-reinstall usd-exchange", description)
+        self.assertIn(f"pip install --force-reinstall usd-exchange=={importlib.metadata.version('usd-exchange')}", description)
 
 
 class UsdCoreConflictTest(unittest.TestCase):
@@ -183,6 +183,7 @@ class UsdCoreConflictTest(unittest.TestCase):
         # assert the detected distribution & the repair advice, rather than the full wording of the warning
         self.assertIn("usd-core 25.5", result.stderr)
         self.assertIn("pip uninstall usd-core", result.stderr)
+        self.assertIn("pip install --force-reinstall usd-exchange==25.5", result.stderr)
         # usd-exchange is what the environment should keep, so it must not be the one named for removal
         self.assertNotIn("pip uninstall usd-exchange", result.stderr)
 

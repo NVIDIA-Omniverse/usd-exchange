@@ -916,7 +916,7 @@ USDEX_API const pxr::TfToken& getColorSpaceToken(ColorSpace value);
 //! relatively brief introduction. If you need more specific color handling please use a dedicated color science library like
 //! [OpenColorIO](https://opencolorio.org).
 //!
-//! @note Components within 1e-6 outside [0, 1] are snapped onto that bound, so a channel of exactly 0 or 1 stays inside the unit interval.
+//! @note Components within 1e-5 outside [0, 1] are snapped onto that bound, so a channel of exactly 0 or 1 stays inside the unit interval.
 //!
 //! @param color sRGB representation of a color to be translated to linear color space
 //! @returns The translated color in linear color space
@@ -933,7 +933,7 @@ USDEX_API pxr::GfVec3f sRgbToLinear(const pxr::GfVec3f& color);
 //! relatively brief introduction. If you need more specific color handling please use a dedicated color science library like
 //! [OpenColorIO](https://opencolorio.org).
 //!
-//! @note Components within 1e-6 outside [0, 1] are snapped onto that bound, so a channel of exactly 0 or 1 stays inside the unit interval.
+//! @note Components within 1e-5 outside [0, 1] are snapped onto that bound, so a channel of exactly 0 or 1 stays inside the unit interval.
 //!
 //! @param color linear representation of a color to be translated to sRGB color space
 //! @returns The color in sRGB color space

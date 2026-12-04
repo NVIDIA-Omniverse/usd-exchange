@@ -158,15 +158,15 @@ TF_DEFINE_PRIVATE_TOKENS(
 //! Snap color components that fall just outside a bound onto that bound.
 //!
 //! `GfColorSpace` can return about -1e-8 for a channel that is exactly 0, and a similar error above 1.
-//! A component is snapped when it is strictly within 1e-6 of a bound. A component exactly 1e-6 outside stays out of range.
+//! A component is snapped when it is strictly within epsilon of a bound. A component exactly epsilon outside stays out of range.
 //! An empty bound is ignored, so Preview emission can snap the lower bound only.
 //!
 //! @param color The color to snap, modified in place
 //! @param minimum The lower bound. Empty leaves that side unbounded
 //! @param maximum The upper bound. Empty leaves that side unbounded
-void snapColorToBounds(GfVec3f& color, std::optional<float> minimum, std::optional<float> maximum = std::nullopt)
+//! @param epsilon How far outside a bound a component may be to snap onto it
+void snapColorToBounds(GfVec3f& color, std::optional<float> minimum, std::optional<float> maximum = std::nullopt, float epsilon = 1e-6f)
 {
-    const float epsilon = 1e-6f;
     for (size_t i = 0; i < 3; ++i)
     {
         float& component = color[i];
@@ -180,6 +180,9 @@ void snapColorToBounds(GfVec3f& color, std::optional<float> minimum, std::option
         }
     }
 }
+
+// GfColorSpace converts through XYZ, and the sRGB curve's slope of 12.92 near 0 amplifies that rounding to about -1.1e-6 for a channel of 0
+constexpr float g_colorConversionEpsilon = 1e-5f;
 
 bool isShaderType(const UsdShadeShader& shader, const TfToken& shaderId)
 {
@@ -2927,7 +2930,7 @@ GfVec3f usdex::core::sRgbToLinear(const GfVec3f& color)
 {
     const GfColorSpace srgbColorSpace(GfColorSpaceNames->SRGBRec709);
     GfVec3f linear = GfColorSpace(GfColorSpaceNames->LinearRec709).Convert(srgbColorSpace, color).GetRGB();
-    snapColorToBounds(linear, 0.0f, 1.0f);
+    snapColorToBounds(linear, 0.0f, 1.0f, g_colorConversionEpsilon);
     return linear;
 }
 
@@ -2935,6 +2938,6 @@ GfVec3f usdex::core::linearToSrgb(const GfVec3f& color)
 {
     const GfColorSpace srgbColorSpace(GfColorSpaceNames->SRGBRec709);
     GfVec3f srgb = srgbColorSpace.Convert(GfColorSpace(GfColorSpaceNames->LinearRec709), color).GetRGB();
-    snapColorToBounds(srgb, 0.0f, 1.0f);
+    snapColorToBounds(srgb, 0.0f, 1.0f, g_colorConversionEpsilon);
     return srgb;
 }
