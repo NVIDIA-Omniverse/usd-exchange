@@ -110,6 +110,7 @@
 ### Fixes
 
 - Fixed building from source on macOS x86_64, where Clang rejects `-fstack-clash-protection` as an unused argument
+- Fixed building the C++ tests with `repo build` on macOS, where the doctest 2.4.5 package failed to compile because it never included the header that declares `_NSGetExecutablePath`
 - Fixed `-Wdangling-reference` & `-Wmaybe-uninitialized` warnings when building from source with GCC 15, including those the pybind11 type casters in `usdex/pybind/BindingUtils.h` raised in code that includes them
 - Fixed linking against `usdex::core` or `usdex::rtx` with a Python-enabled OpenUSD without also calling `usdex_target_link_usd()`
   - The OpenUSD headers reference OpenUSD's Python library from every source file that includes them, which failed with an undefined `pxr_boost::python::converter::registry::lookup`
@@ -171,6 +172,7 @@
 
 - CMake 3.21 or newer is required to build from source (previously 3.20)
 - Jinja2 3.1.6 or newer is required to generate schemas with `usdexGenSchema`
+- doctest 2.5.0 (previously 2.4.5)
 - packman 8.7.4
 - repo_tools (all matching latest public)
 
