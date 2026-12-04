@@ -71,7 +71,7 @@ python -c "import usdex.core; from pxr import Usd; print(usdex.core.version(), U
 
   If ``usd-core`` is in your venv, you will have conflicting copies of the OpenUSD binaries configured.
 
-  To repair, ``pip uninstall usd-core`` and ``pip install --force-reinstall usd-exchange``
+  To repair, ``pip uninstall usd-core`` and ``pip install --force-reinstall usd-exchange==<version>``, pinned to the version you installed. Without a version, pip installs the latest release instead.
 ```
 
 ### Production Deployment
@@ -306,6 +306,8 @@ We support a range of python versions, but if yours is unsupported, you will nee
 ## WebAssembly
 
 The OpenUSD Exchange SDK C++ libraries can be compiled to [WebAssembly](https://webassembly.org) with the [Emscripten](https://emscripten.org) toolchain, against an OpenUSD built for WebAssembly (`build_usd.py --build-target wasm`, OpenUSD 26.03 or newer). WebAssembly is not an officially supported platform, and no WebAssembly packages are published.
+
+Build on a Linux or macOS host. Windows hosts are not supported: OpenUSD's exported targets give every executable one `--embed-file` option per plugin resource, about 380 of them, and the resulting link command exceeds the Windows command-line length limit.
 
 `usdex::core` links `usdMtlx`, so OpenUSD must be built with MaterialX support. `build_usd.py` can't build MaterialX for WebAssembly and disables that support, so build MaterialX with Emscripten first, as static libraries, and install it to the prefix you'll install OpenUSD to:
 

@@ -130,7 +130,8 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
             packageVersion = realVersion
         else:
             # use the version with the USD flavor as private PyPi servers support extra identifiers
-            packageVersion = f"{realVersion}+{usdIdentifier}.{label.lower()}"
+            # normalized as the wheel's metadata will be (PEP 440 local labels separate with dots), so the PyPI notice's pin matches it
+            packageVersion = re.sub(r"[-_]", ".", f"{realVersion}+{usdIdentifier}.{label.lower()}")
 
         # copy artifacts so they can be packaged by with a reasonable name
         source = omni.repo.man.resolve_tokens("_build/$platform/$config")
@@ -178,7 +179,7 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
         with open(readme_source, "r") as f:
             data = f.readlines()
         with open(notice_source, "r") as f:
-            notice = f.read()
+            notice = f.read().replace("@USDEX_VERSION@", packageVersion)
         with open(readme_target, "w") as f:
             f.writelines(data[4:7])
             f.write(f"\n{notice}")

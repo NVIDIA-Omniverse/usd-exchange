@@ -196,9 +196,14 @@ def __warnOnConflictingUsdDistribution():
         return
 
     if installedUsdModules("usd-core"):
+        # pinned, as an unpinned install would replace a prerelease or a locally versioned build with the latest release
+        try:
+            reinstall = f"usd-exchange=={importlib.metadata.version('usd-exchange')}"
+        except Exception:
+            reinstall = "usd-exchange"
         message = (
             f"usd-core {conflictingVersion} is installed alongside usd-exchange, but provides incompatible OpenUSD modules."
-            " Repair with `pip uninstall usd-core` then `pip install --force-reinstall usd-exchange`."
+            f" Repair with `pip uninstall usd-core` then `pip install --force-reinstall {reinstall}`."
         )
     elif installedUsdModules("usd-exchange"):
         # usd-core installed no modules, so another package manager supplies the OpenUSD this wheel has overwritten

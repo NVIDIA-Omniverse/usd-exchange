@@ -6,5 +6,5 @@ If both packages are installed, remove `usd-core` from any requirements or lock 
 
 ```bash
 pip uninstall usd-core
-pip install --force-reinstall usd-exchange
+pip install --force-reinstall usd-exchange==@USDEX_VERSION@
 ```
