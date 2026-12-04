@@ -346,8 +346,12 @@ class GenerateSchemasTestCase(usdex.test.TestCase):
         for name, run in runs.items():
             with self.subTest(name):
                 out = self.root / name / "\u65e5\u672c \u222a out"
-                self.assertSucceeded(run(out))
+                result = run(out)
+                self.assertSucceeded(result)
                 self.assertEqual(sorted(path.name for path in out.iterdir()), ["generatedSchema.usda", "plugInfo.json"])
+                if os.name != "nt" and name == "usdexGenSchema":
+                    # the C locale gives the path to the command line as bytes, which it prints back unchanged
+                    self.assertIn(str(out / "plugInfo.json"), result.stdout)
 
     def testHelp(self):
         result = self.usdexGenSchema("--help")

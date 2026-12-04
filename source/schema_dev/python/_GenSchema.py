@@ -265,10 +265,10 @@ def main() -> int:
     # usdGenSchema sets this before it imports OpenUSD, which is too late once its module is imported from the pxr.Usd package
     os.environ[_DISABLE_PRIM_DEFINITIONS] = "1"
     # usdGenSchema prints the paths it writes, which Windows can't encode in its ANSI code page when stdout is redirected, and a failure to
-    # print one stops it generating
+    # print one stops it generating. A C or POSIX locale's surrogateescape prints them as the bytes they were given as
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+            stream.reconfigure(encoding="utf-8", errors="surrogateescape" if stream.errors == "surrogateescape" else "backslashreplace")
     return _genSchema(sys.argv[1:])
 
 
