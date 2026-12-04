@@ -148,7 +148,7 @@ OpenUSD Exchange: ${repo_docs_version}
 
   If ``usd-core`` is in your container, you will have conflicting copies of the OpenUSD binaries configured.
 
-  To repair, uninstall ``usd-core`` and reinstall ``usd-exchange``
+  To repair, ``pip uninstall usd-core`` and ``pip install --force-reinstall usd-exchange==<version>``, pinned to the version you installed. Without a version, pip installs the latest release instead.
 ```
 
 ## Plugin to a DCC
@@ -207,7 +207,9 @@ cmake --build build --config Release
 ``````
 
 The build tree contains generator-specific compiler outputs. Run `cmake --install build --prefix <dir>` to assemble
-the relocatable SDK tree that your own project should consume, including `lib/`, `bin/`, `python/`, and `include/`.
+the relocatable SDK tree that your own project should consume, including `include/`, `lib/`, `bin/`, and the Python modules, which go to the interpreter's site-packages layout (for example `Lib/site-packages` on Windows) unless `USDEX_INSTALL_PYTHONDIR` names another directory.
+
+The installed tree holds only the SDK, not the OpenUSD, oneTBB, and MaterialX runtime it was built against. The Python modules find the SDK's own libraries themselves. To import them, add them and OpenUSD's Python modules to `PYTHONPATH`, and make that runtime's libraries findable: on Windows, put their directories on `PATH` or `PXR_USD_WINDOWS_DLL_PATH`, which the modules search as OpenUSD's own modules do, and elsewhere use the system's library search path, such as `LD_LIBRARY_PATH`.
 
 Consume the installed tree through `find_package(usdex)`. Link the imported targets, then list each OpenUSD module that the application calls directly:
 
@@ -236,7 +238,7 @@ The package also provides the OpenUSD runtime it located as imported targets, so
 - `usdex::tbb` for oneTBB, with a Debug location when the debug library is present
 - `usdex::materialx::<library>` for every MaterialX library, such as `usdex::materialx::MaterialXCore`
 
-Each target records the library's file (`IMPORTED_LOCATION`), its import library on Windows (`IMPORTED_IMPLIB`), and the name the loader knows it by elsewhere (`IMPORTED_SONAME`), so generator expressions such as `$<TARGET_FILE:usdex::usd::tf>` and `$<TARGET_SONAME_FILE_NAME:usdex::tbb>` work. `usdex_target_link_usd` links through these targets. Every OpenUSD target carries `usdex::tbb`, plus the MaterialX libraries it links, such as `usdex::usd::usdMtlx` or the monolithic `usdex::usd::usd_ms`. When oneTBB comes from `USDEX_TBB_ROOT`, `usdex::tbb` carries a `TBB_USE_DEBUG` that agrees with the library it links. On Windows it also carries `__TBB_NO_IMPLICIT_LINKAGE=1`, since it links its import library explicitly. A Debug build can therefore link release OpenUSD and oneTBB, for example to share the OpenUSD that a release `usd-exchange` wheel loads in-process. On Windows that build must also use the release C runtime (`/MD`, for example with `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL`), because the debug runtime (`/MDd`) isn't compatible with the release DLLs.
+Each target records the library's file (`IMPORTED_LOCATION`), its import library on Windows (`IMPORTED_IMPLIB`), and on Linux and macOS the name the loader knows it by (`IMPORTED_SONAME`), so generator expressions such as `$<TARGET_FILE:usdex::usd::tf>` work, as does `$<TARGET_SONAME_FILE_NAME:usdex::tbb>` on Linux and macOS. Windows DLLs have no SONAME, so CMake rejects that expression there. `usdex_target_link_usd` links through these targets. Every OpenUSD target carries `usdex::tbb`, plus the MaterialX libraries it links, such as `usdex::usd::usdMtlx` or the monolithic `usdex::usd::usd_ms`. When oneTBB comes from `USDEX_TBB_ROOT`, `usdex::tbb` carries a `TBB_USE_DEBUG` that agrees with the library it links. On Windows it also carries `__TBB_NO_IMPLICIT_LINKAGE=1`, since it links its import library explicitly. A Debug build can therefore link release OpenUSD and oneTBB, for example to share the OpenUSD that a release `usd-exchange` wheel loads in-process. On Windows that build must also use the release C runtime (`/MD`, for example with `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL`), because the debug runtime (`/MDd`) isn't compatible with the release DLLs.
 
 When oneTBB comes from `find_package(TBB)` rather than `USDEX_TBB_ROOT`, `usdex::tbb` links that `TBB::tbb`, which carries its own `TBB_USE_DEBUG`. It resolves wherever `TBB::tbb` is visible: everywhere when the SDK's package found it, and otherwise in the directory where your project found oneTBB and the directories below it.
 
@@ -275,7 +277,7 @@ These options control what the build installs and how strictly it compiles. Each
 
 - `USDEX_WARNINGS_AS_ERRORS` (`ON`) treats compiler warnings as errors in the SDK's own sources. Distributions that build with newer compilers than the SDK is tested with can turn it off, and the warnings are still reported.
 - `USDEX_INSTALL_DEV_TOOLS` (`ON`) installs the `dev/tools` that [`install_usdex`](./devtools.md#install_usdex) runs from. They are not part of the `find_package(usdex)` package.
-- `USDEX_INSTALL_TESTS` (`ON`) installs `test_usdex_core` to `bin/` when `USDEX_BUILD_TESTS` is `ON`, along with the binaryless schema parity tests, `test_usdex_binaryless` & `test_usdex_codeful`, to `bin/test_usdex_parity` when they're built. They're built whenever the Python the bindings build against can import OpenUSD's Python modules & Jinja2 while configuring, which generates their schema, and skipped otherwise, for example when cross compiling. `USDEX_SCHEMA_DEV_PYTHONPATH` adds Python paths to search, and makes a failure to generate an error. The suites are registered with CTest either way, so `ctest --test-dir build` runs them from the build tree before installing.
+- `USDEX_INSTALL_TESTS` (`ON`) installs `test_usdex_core` to `bin/` when `USDEX_BUILD_TESTS` is `ON`, along with the binaryless schema parity tests, `test_usdex_binaryless` & `test_usdex_codeful`, to `bin/test_usdex_parity` when they're built. They're built when `USDEX_BUILD_SCHEMA_DEV` is `ON` and the Python the bindings build against can import OpenUSD's Python modules & Jinja2 while configuring, which generates their schema, and skipped otherwise, for example when cross compiling. `USDEX_SCHEMA_DEV_PYTHONPATH` adds Python paths to search, and makes a failure to generate an error. The suites are registered with CTest either way, so `ctest --test-dir build -C Release` runs them from the build tree before installing. Pass the configuration you built: multi-config generators, such as Visual Studio on Windows, run no tests without `-C`.
 - `USDEX_BUILD_SCHEMA_DEV` (`ON`) builds the `usdex.schema_dev` module, its `usdexGenSchema` launcher, and their tests alongside the Python bindings. They are only needed to develop schemas, so a distribution can turn it off to leave out all of them.
 - `USDEX_INSTALL_SCHEMA_DEV_LAUNCHER` (`ON`) installs the `usdexGenSchema` launcher to `bin/` alongside the Python bindings. The launcher sets the Python and library search paths itself. A distribution whose interpreter already finds the `usdex` modules can turn it off and generate its own entry point for `usdex.schema_dev._GenSchema:main`, as the wheel does.
 
@@ -307,6 +309,8 @@ We support a range of python versions, but if yours is unsupported, you will nee
 
 The OpenUSD Exchange SDK C++ libraries can be compiled to [WebAssembly](https://webassembly.org) with the [Emscripten](https://emscripten.org) toolchain, against an OpenUSD built for WebAssembly (`build_usd.py --build-target wasm`, OpenUSD 26.03 or newer). WebAssembly is not an officially supported platform, and no WebAssembly packages are published.
 
+Use CMake 3.27 or newer, which OpenUSD 26.11 requires (MaterialX 1.39.5 requires 3.26).
+
 Build on a Linux or macOS host. Windows hosts are not supported: OpenUSD's exported targets give every executable one `--embed-file` option per plugin resource, about 380 of them, and the resulting link command exceeds the Windows command-line length limit.
 
 `usdex::core` links `usdMtlx`, so OpenUSD must be built with MaterialX support. `build_usd.py` can't build MaterialX for WebAssembly and disables that support, so build MaterialX with Emscripten first, as static libraries, and install it to the prefix you'll install OpenUSD to:
@@ -330,7 +334,7 @@ Leave MaterialX's shader generators enabled, as they are by default. Without the
 Then build OpenUSD into the same prefix, enabling MaterialX support. Pass the install directory before `--build-args`, which would otherwise take it as another argument:
 
 ```bash
-python build_scripts/build_usd.py /path/to/your/usd-wasm --build-target wasm \
+python3 build_scripts/build_usd.py /path/to/your/usd-wasm --build-target wasm \
   --build-args USD,"-DPXR_ENABLE_MATERIALX_SUPPORT=ON -DMaterialX_DIR=/path/to/your/usd-wasm/lib/cmake/MaterialX"
 ```
 
