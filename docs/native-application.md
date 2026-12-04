@@ -22,7 +22,7 @@ This walkthrough will use these tokens:
 
 Assembling the minimal requirements for the OpenUSD Exchange SDK can be complicated, so there is an [install_usdex](devtools.md#install_usdex) script that developers run to gather everything into one `_install` folder. This folder can then be copied into the project structure of the developer's application.
 
-Running these commands from either the [Samples](./try-samples.md) root folder, or the `usd-exchange` repository itself, will generate the `_install` folder for both debug and release configurations and deep copy them to your project root.
+Running these commands from a clone of the [usd-exchange repository](https://github.com/NVIDIA-Omniverse/usd-exchange), checked out at the release tag you want, will generate the `_install` folder for both debug and release configurations and deep copy them to your project root. To install a different OpenUSD version than the default, add `--usd-version` to both `install_usdex` commands, for example `--usd-version 26.11`.
 
 The copy flags matter, as the `target-deps` folders contain packman links (soft links on Linux, junctions on Windows) and a link-preserving copy produces a project that breaks as soon as it moves to another machine. On Linux, `-L` dereferences those links and `-T` prevents `_install` from nesting itself under an existing `usdex` folder. On Windows, `/E` copies all subdirectories including empty ones, and robocopy follows links and junctions unless `/SL` or `/SJ` is specified.
 
@@ -34,9 +34,7 @@ The copy flags matter, as the `target-deps` folders contain packman links (soft 
 
         .. code-block:: bash
 
-          # from usd-exchange-samples, fetch the SDK package (which provides install_usdex) without compiling the samples
-          ./build.sh --generate
-
+          # from a usd-exchange clone at the release tag
           ./repo.sh install_usdex --config release --install-python-libs
           ./repo.sh install_usdex --config debug --install-python-libs
 
@@ -47,9 +45,7 @@ The copy flags matter, as the `target-deps` folders contain packman links (soft 
 
         .. code-block:: batch
 
-          @rem from usd-exchange-samples, fetch the SDK package (which provides install_usdex) without compiling the samples
-          .\build.bat --generate
-
+          @rem from a usd-exchange clone at the release tag
           .\repo.bat install_usdex --config release --install-python-libs
           .\repo.bat install_usdex --config debug --install-python-libs
 
@@ -58,7 +54,7 @@ The copy flags matter, as the `target-deps` folders contain packman links (soft 
 
 ```{eval-rst}
 .. note::
-  Run ``install_usdex`` from either the Exchange Samples or the Exchange SDK root directory. From the SDK repository, it works on a fresh clone. The Samples repository consumes the tool from the SDK package and does not ship it. Therefore, ``build.sh|bat --generate`` must download the package before ``repo.bat|sh install_usdex`` is available. In the SDK repository, the default SDK version matches its ``CHANGELOG.md``. In the Samples repository, the default SDK version matches the package pinned in ``deps/usd-exchange-deps.packman.xml``. Use ``--version`` to override either default.
+  ``install_usdex`` works on a fresh clone of the SDK repository. The default SDK version matches its ``CHANGELOG.md``, so a clone at a release tag installs that release. Use ``--version`` to override it. The Exchange Samples assemble their own ``_install`` folder when they build, for the default OpenUSD version and with the extras the Samples use, so use that folder only to run the Samples.
 ```
 
 ```{eval-rst}
