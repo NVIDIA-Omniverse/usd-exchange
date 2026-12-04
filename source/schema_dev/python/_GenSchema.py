@@ -252,10 +252,23 @@ def _genSchema(args: Sequence[str]) -> int:
     return code
 
 
+def _write(stream, text: str):
+    try:
+        stream.write(text)
+    except UnicodeEncodeError:
+        encoding = stream.encoding or "utf-8"
+        stream.write(text.encode(encoding, "backslashreplace").decode(encoding))
+
+
 def main() -> int:
     """The ``usdexGenSchema`` command line tool, which passes its arguments to ``usdGenSchema`` unchanged"""
     # usdGenSchema sets this before it imports OpenUSD, which is too late once its module is imported from the pxr.Usd package
     os.environ[_DISABLE_PRIM_DEFINITIONS] = "1"
+    # usdGenSchema prints the paths it writes, which Windows can't encode in its ANSI code page when stdout is redirected, and a failure to
+    # print one stops it generating. A C or POSIX locale's surrogateescape prints them as the bytes they were given as
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="surrogateescape" if stream.errors == "surrogateescape" else "backslashreplace")
     return _genSchema(sys.argv[1:])
 
 
@@ -315,12 +328,14 @@ def genSchema(
     if namespace:
         args += ["--namespace", *namespace]
     # the schema registry of the process that generates must have no prim definitions, which would break this one
+    # main() writes UTF-8, which the caller's streams may not be able to encode
     result = subprocess.run(
         [sys.executable, "-c", _MAIN, *args],
         env=dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, sys.path))),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
-    sys.stdout.write(result.stdout)
-    sys.stderr.write(result.stderr)
+    _write(sys.stdout, result.stdout)
+    _write(sys.stderr, result.stderr)
     return result.returncode

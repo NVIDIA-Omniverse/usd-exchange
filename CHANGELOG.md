@@ -96,7 +96,7 @@
 - Added imported CMake targets for the OpenUSD runtime the package locates: `usdex::usd::<library>`, `usdex::tbb` & `usdex::materialx::<library>`, with their library files, Windows import libraries & Linux & macOS SONAMEs
   - `usdex_target_link_usd()` links through them, so the link closure is discoverable from the consuming target, including the MaterialX libraries each OpenUSD library links
   - `usdex::tbb` carries a `TBB_USE_DEBUG` that agrees with the oneTBB it links from `USDEX_TBB_ROOT`, and `__TBB_NO_IMPLICIT_LINKAGE=1` on Windows. A oneTBB found through `find_package(TBB)` carries its own `TBB_USE_DEBUG`
-  - `usdex_get_usd_runtime()` returns the runtime targets plus the OpenUSD plugin directories & their destinations, for staging a complete runtime
+  - `usdex_get_usd_runtime()` returns the runtime targets plus the OpenUSD plugin directories, the MaterialX data libraries & their destinations, for staging a complete runtime
 - The CMake package reuses the interpreter a project found through `find_package(Python)` when its version matches
 - Added the `USDEX_USD_USE_PXR_CONFIG` CMake option, which links OpenUSD through its own CMake package rather than its library files, for distributions that ship every package it depends on
   - `usdex::usd::<library>` wraps OpenUSD's target of the same name, so the usage requirements its targets carry reach the SDK & its consumers
@@ -143,6 +143,7 @@
   - This applies to the official packages & wheels. Builds from source against your own OpenUSD older than 26.11 still read these files
 - Fixed `usdexGenSchema` & `usdex.schema_dev.genSchema()` failing when the encoding of the locale, e.g. on Windows, cannot encode the docs of a schema
   - The generated files are UTF-8, as the schema files are, whatever the encoding of the locale
+  - Their output is UTF-8 too, as it names the generated files, whose paths a redirected stdout on Windows cannot always encode
 
 ## Documentation
 

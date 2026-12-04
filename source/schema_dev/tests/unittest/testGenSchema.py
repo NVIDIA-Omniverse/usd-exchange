@@ -334,6 +334,25 @@ class GenerateSchemasTestCase(usdex.test.TestCase):
         self.assertIn("namespace outer { namespace inner {", header)
         self.assertIn("#endif // usdexTest", header)
 
+    def testNonUtf8OutputPath(self):
+        # usdGenSchema prints the paths it writes to a redirected stdout, whose encoding cannot always encode them, e.g. on Windows
+        env = dict(os.environ, PYTHONUTF8="0", PYTHONCOERCECLOCALE="0", LC_ALL="C", LANG="C")
+        env.pop("PYTHONIOENCODING", None)
+        genSchema = "import sys; from usdex.schema_dev import genSchema; sys.exit(genSchema(sys.argv[1], sys.argv[2]))"
+        runs = {
+            "usdexGenSchema": lambda out: self.run_python(USDEX_GEN_SCHEMA, self.schemaPath, out, env=env),
+            "genSchema": lambda out: self.run_python(genSchema, self.schemaPath, out, env=env),
+        }
+        for name, run in runs.items():
+            with self.subTest(name):
+                out = self.root / name / "\u65e5\u672c \u222a out"
+                result = run(out)
+                self.assertSucceeded(result)
+                self.assertEqual(sorted(path.name for path in out.iterdir()), ["generatedSchema.usda", "plugInfo.json"])
+                if os.name != "nt" and name == "usdexGenSchema":
+                    # the C locale gives the path to the command line as bytes, which it prints back unchanged
+                    self.assertIn(str(out / "plugInfo.json"), result.stdout)
+
     def testHelp(self):
         result = self.usdexGenSchema("--help")
         self.assertSucceeded(result)
