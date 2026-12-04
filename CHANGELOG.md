@@ -146,6 +146,7 @@
 - Added the licenses of `usdex.schema_dev` & `usdexGenSchema`, including Jinja2 & MarkupSafe, to the License Notices
 - Added binaryless schemas to the Developing Schemas guide, with Python & C++ examples, and to the Deployment Guide
 - Added a WebAssembly section to the Deployment Guide, which explains how to build the C++ libraries from source with Emscripten & run them in a browser
+  - It covers building MaterialX & OpenUSD for WebAssembly, finding the installed SDK from a project configured with `emcmake`, and the memory growth every executable needs
 - Added a Packaging the SDK for a distribution section to the Deployment Guide, covering `USDEX_USD_USE_PXR_CONFIG` & the options that control what the build installs and how strictly it compiles
 - Added the OpenUSD runtime imported targets & `usdex_get_usd_runtime()` to the Deployment Guide, with an example of installing the runtime
 - Added Crate Version guidance to Authoring USD Data, including the AOUSD Core Specification's minimum version on write

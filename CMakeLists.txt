@@ -277,9 +277,11 @@ if(USDEX_BUILD_TESTS)
     if(EMSCRIPTEN)
         # run under node (the emsdk's, which emcmake sets as CMAKE_CROSSCOMPILING_EMULATOR). The tests write only to
         # temporary directories, which live in the in-memory filesystem beside the embedded plugin resources.
+        # Emscripten warns that growth with threads slows memory access from JavaScript, which the tests don't do
         target_link_options(test_usdex_core PRIVATE
             "SHELL:-sENVIRONMENT=node"
             "SHELL:-sALLOW_MEMORY_GROWTH=1"
+            "SHELL:-Wno-pthreads-mem-growth"
             "SHELL:-sSTACK_SIZE=4MB"
             "SHELL:-sPTHREAD_POOL_SIZE=8"
             "SHELL:-sEXIT_RUNTIME=1"
