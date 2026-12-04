@@ -20,7 +20,7 @@
 - Fixed material color helpers to accept `sRgbToLinear` output that lands just outside a bound
   - Components within `1e-6` outside a bound are snapped onto it before validation and authoring. Where a bound check already exists, values further outside are still rejected
   - Preview emission still has no upper bound. OpenPBR emission stays within `[0, 1]`
-  - `sRgbToLinear` and `linearToSrgb` snap components within `1e-5` outside a bound, as their conversion can land that far outside, so a channel of `0` or `1` stays inside the unit interval
+  - `sRgbToLinear` and `linearToSrgb` snap components within `1e-5` outside a bound, to account for color conversion, so a channel of `0` or `1` stays inside the unit interval
 - Fixed `definePbrMaterial` to author soft `[0, 1]` limits on the `color` interface input, with no hard limits
 - Fixed `getLocalTransform`, `getLocalTransformComponents` & `getLocalTransformComponentsQuat` returning identity values for xformOps that are not of
   the default precision (e.g. a `double3` scale or a `float3` translate), including those that `setLocalTransform` authored values on
@@ -38,8 +38,7 @@
   - The modules locate the OpenUSD libraries the same way OpenUSD's own modules do, via `PXR_USD_WINDOWS_DLL_PATH` or `PATH`
 - Fixed `createConstantPrimvar` & `setConstantPrimvar` authoring `float` primvars from Python `int` values when the bindings are built with pybind11 3
 - Fixed `setConstantPrimvar` with an `int` time choosing the `float` overload for an `int` value when the bindings are built with pybind11 2
-- Fixed the `usd-core` conflict warning, the wheel's project description & the Deployment Guide advising an unpinned `pip install --force-reinstall usd-exchange`, which replaces a prerelease with the latest release
-  - They now pin the installed version
+- Fixed the `usd-core` conflict warning, the wheel's project description & the Deployment Guide to recommend the exact usd-exchange version to be re-installed
 
 ## RTX
 
@@ -124,7 +123,7 @@
 - Fixed building from source with CMake on macOS. macOS is still not an officially supported platform, and no macOS packages or wheels are published
   - Configuring fails if `CMAKE_OSX_DEPLOYMENT_TARGET` is older than the macOS the linked OpenUSD requires
 - Fixed `find_package(usdex)` failing when `USDEX_PYTHON_ROOT` is a virtual environment, which the SDK build already accepted
-- Fixed `cmake --install` failing on Windows when `USDEX_INSTALL_PYTHONDIR` is a native absolute path, e.g. conda's `%SP_DIR%`
+- Fixed `cmake --install` failing on Windows when `USDEX_INSTALL_PYTHONDIR` is a native absolute path
 - Fixed `install_usdex` with an OpenUSD 26.08+ built from source & linked in place of the default package, which installs its python modules to `site-packages` rather than `lib/python`
   - The OpenUSD packages the SDK depends on still install them to `lib/python`
 - Fixed `install_usdex` missing oneTBB on macOS, where its library carries its version before the extension (`libtbb.12.dylib`)

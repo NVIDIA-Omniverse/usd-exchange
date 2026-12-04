@@ -162,7 +162,7 @@ if(USDEX_BUILD_PYTHON_BINDINGS)
         endif()
         set(USDEX_INSTALL_PYTHONDIR "${_usdex_pythondir}" CACHE STRING "" FORCE)
     endif()
-    # a native Windows path (e.g. conda's %SP_DIR%) would otherwise write backslash escapes into the install scripts
+    # a native Windows path would otherwise write backslash escapes into the install scripts
     file(TO_CMAKE_PATH "${USDEX_INSTALL_PYTHONDIR}" USDEX_INSTALL_PYTHONDIR)
 elseif(USDEX_USD_WITH_PYTHON)
     # found here rather than on demand in usdex_target_link_usd() so the version lands in this scope for the package config
@@ -314,7 +314,7 @@ if(USDEX_BUILD_TESTS)
                 list(APPEND _usdex_test_dirs "${_dir}")
             endif()
         endforeach()
-        # a Python-enabled OpenUSD loads the Python DLL, which Windows only finds on PATH
+        # a Python-enabled OpenUSD loads the Python DLL, which is in the base interpreter's directory, even for a venv
         if(WIN32 AND Python3_RUNTIME_LIBRARY_DIRS)
             list(APPEND _usdex_test_dirs ${Python3_RUNTIME_LIBRARY_DIRS})
         endif()
