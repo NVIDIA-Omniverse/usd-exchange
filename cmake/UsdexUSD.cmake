@@ -261,7 +261,7 @@ endmacro()
 #   usdex::usd::<name>         every OpenUSD library (e.g. usdex::usd::tf; usdex::usd::usd_ms for a monolithic build)
 #   usdex::tbb                 oneTBB, with a Debug location when the debug library is present
 #   usdex::materialx::<name>   every MaterialX library (e.g. usdex::materialx::MaterialXCore)
-# usdex_get_usd_runtime() returns those the runtime loads plus the OpenUSD plugin directories.
+# usdex_get_usd_runtime() returns those the runtime loads plus the OpenUSD plugin directories & MaterialX data libraries.
 
 # Follow a library's own symlinks (libtbb.so -> libtbb.so.12 -> libtbb.so.12.13) to the file that holds it, so staging
 # copies the payload rather than a link. Only the file's links are followed: a package `root` that is itself a link
@@ -412,20 +412,36 @@ endfunction()
 # `../plugin/usd` (compiled in as PXR_BUILD_LOCATION & PXR_PLUGIN_BUILD_LOCATION), so each keeps that place relative
 # to the staged libraries. That is the runtime library's directory, not the import library's: on Windows the DLLs
 # may sit in bin/ beside their own `usd` directory while the import libraries stay in lib/.
-function(_usdex_set_usd_plugin_dirs plug_file)
+# usdMtlx finds the MaterialX data libraries (the node definitions, e.g. the OpenPBR surface) through
+# PXR_MTLX_STDLIB_SEARCH_PATHS or in its plugin's `resources/libraries`, so MaterialX's `libraries` directory stages there.
+function(_usdex_set_usd_plugin_dirs plug_file materialx_libraries_dir)
     set(_usd_runtime_dir "${USDEX_USD_LIB_DIR}")
     if(plug_file)
         get_filename_component(_usd_runtime_dir "${plug_file}" DIRECTORY)
     endif()
     set(_plugin_dirs)
     set(_plugin_destinations)
+    set(_usdmtlx_destination)
     foreach(_destination "usd" "../plugin/usd")
         get_filename_component(_dir "${_usd_runtime_dir}/${_destination}" ABSOLUTE)
         if(IS_DIRECTORY "${_dir}")
             list(APPEND _plugin_dirs "${_dir}")
             list(APPEND _plugin_destinations "${_destination}")
+            if(NOT _usdmtlx_destination AND IS_DIRECTORY "${_dir}/usdMtlx/resources")
+                set(_usdmtlx_destination "${_destination}/usdMtlx/resources/libraries")
+                if(IS_DIRECTORY "${_dir}/usdMtlx/resources/libraries")
+                    set(materialx_libraries_dir "")
+                endif()
+            endif()
         endif()
     endforeach()
+    if(_usdmtlx_destination AND materialx_libraries_dir)
+        get_filename_component(_dir "${materialx_libraries_dir}" ABSOLUTE)
+        if(IS_DIRECTORY "${_dir}")
+            list(APPEND _plugin_dirs "${_dir}")
+            list(APPEND _plugin_destinations "${_usdmtlx_destination}")
+        endif()
+    endif()
     set_property(GLOBAL PROPERTY USDEX_USD_PLUGIN_DIRS "${_plugin_dirs}")
     set_property(GLOBAL PROPERTY USDEX_USD_PLUGIN_DESTINATIONS "${_plugin_destinations}")
 endfunction()
@@ -501,7 +517,7 @@ function(_usdex_import_pxr_targets runtime_targets)
             break()
         endif()
     endforeach()
-    _usdex_set_usd_plugin_dirs("${_usd_plug_file}")
+    _usdex_set_usd_plugin_dirs("${_usd_plug_file}" "${MATERIALX_STDLIB_DIR}")
 endfunction()
 
 function(_usdex_import_runtime_targets)
@@ -690,7 +706,7 @@ function(_usdex_import_runtime_targets)
             break()
         endif()
     endforeach()
-    _usdex_set_usd_plugin_dirs("${_usd_plug_file}")
+    _usdex_set_usd_plugin_dirs("${_usd_plug_file}" "${_materialx_root}/libraries")
 endfunction()
 
 if(TARGET usdex_usd_headers)
@@ -700,8 +716,9 @@ endif()
 # usdex_get_usd_runtime(<targets_var> [<plugin_dirs_var> [<plugin_destinations_var>]])
 # The complete OpenUSD runtime this package located, for consumers that stage or install it: every usdex::usd::*
 # target, usdex::tbb (or the TBB::tbb behind it), and the usdex::materialx::* targets OpenUSD links, plus the OpenUSD
-# plugin directories. Each plugin directory has a matching destination relative to the directory the OpenUSD runtime
-# libraries are staged in (`usd` and `../plugin/usd`), where OpenUSD looks for it, so each one stages on its own.
+# plugin directories and the MaterialX data libraries. Each directory has a matching destination relative to the
+# directory the OpenUSD runtime libraries are staged in (`usd`, `../plugin/usd` and `usd/usdMtlx/resources/libraries`),
+# where OpenUSD looks for it, so each one stages on its own.
 function(usdex_get_usd_runtime targets_var)
     get_property(_targets GLOBAL PROPERTY USDEX_USD_RUNTIME_TARGETS)
     set(${targets_var} "${_targets}" PARENT_SCOPE)

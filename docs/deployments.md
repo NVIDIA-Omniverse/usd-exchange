@@ -240,7 +240,7 @@ Each target records the library's file (`IMPORTED_LOCATION`), its import library
 
 When oneTBB comes from `find_package(TBB)` rather than `USDEX_TBB_ROOT`, `usdex::tbb` links that `TBB::tbb`, which carries its own `TBB_USE_DEBUG`. It resolves wherever `TBB::tbb` is visible: everywhere when the SDK's package found it, and otherwise in the directory where your project found oneTBB and the directories below it.
 
-`usdex_get_usd_runtime(<targets> [<plugin-dirs> [<plugin-destinations>]])` returns the runtime: every OpenUSD target, oneTBB, the MaterialX libraries that OpenUSD links, and the OpenUSD plugin directories. It includes the libraries that plugin descriptors name, even when nothing links them. Each plugin directory comes with its destination relative to the directory holding the OpenUSD libraries (`usd` and `../plugin/usd`), which is where OpenUSD looks for it, so each one can be staged on its own:
+`usdex_get_usd_runtime(<targets> [<plugin-dirs> [<plugin-destinations>]])` returns the runtime: every OpenUSD target, oneTBB, the MaterialX libraries that OpenUSD links, and the OpenUSD plugin directories. It includes the libraries that plugin descriptors name, even when nothing links them. The directories also include MaterialX's data libraries, which hold the node definitions that OpenUSD's MaterialX plugin reads, such as the OpenPBR surface, unless that plugin already contains them. Each directory comes with its destination relative to the directory holding the OpenUSD libraries (`usd`, `../plugin/usd`, and `usd/usdMtlx/resources/libraries` for the MaterialX data libraries), which is where OpenUSD looks for it, so each one can be staged on its own:
 
 ```cmake
 usdex_get_usd_runtime(usd_runtime usd_plugin_dirs usd_plugin_destinations)
