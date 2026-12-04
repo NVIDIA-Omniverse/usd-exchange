@@ -143,6 +143,7 @@
   - This applies to the official packages & wheels. Builds from source against your own OpenUSD older than 26.11 still read these files
 - Fixed `usdexGenSchema` & `usdex.schema_dev.genSchema()` failing when the encoding of the locale, e.g. on Windows, cannot encode the docs of a schema
   - The generated files are UTF-8, as the schema files are, whatever the encoding of the locale
+  - Their output is UTF-8 too, as it names the generated files, whose paths a redirected stdout on Windows cannot always encode
 
 ## Documentation
 
