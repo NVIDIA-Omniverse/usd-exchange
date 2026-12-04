@@ -173,9 +173,19 @@ usd-validate License
 .. include-licenses:: /_build/target-deps/materialx/release/PACKAGE-LICENSES/materialx-LICENSE
 
 .. include-licenses:: /_build/target-deps/cxxopts/PACKAGE-LICENSES/cxxopts-LICENSE.txt
+```
 
-.. include-licenses:: /_build/target-deps/doctest/PACKAGE-LICENSES/doctest-LICENSE.txt
+```{eval-rst}
+doctest License
+---------------
 
+.. dropdown:: doctest License
+
+   .. literalinclude:: /_build/target-deps/doctest/doctest/licenses/LICENSE.txt
+      :language: text
+```
+
+```{eval-rst}
 .. include-licenses:: /_build/target-deps/python/PACKAGE-LICENSES/python-LICENSE.txt
 
 .. _zliblicense:

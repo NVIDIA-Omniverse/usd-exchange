@@ -122,7 +122,7 @@ def setup_repo_tool(parser: argparse.ArgumentParser, config: Dict) -> Callable:
             f"-DUSDEX_PYBIND11_INCLUDE_DIR={target_deps}/pybind11/include",
             "-DUSDEX_BUILD_TESTS=ON",
             f"-DUSDEX_CXXOPTS_INCLUDE_DIR={target_deps}/cxxopts/include",
-            f"-DUSDEX_DOCTEST_INCLUDE_DIR={target_deps}/doctest/include",
+            f"-DUSDEX_DOCTEST_INCLUDE_DIR={target_deps}/doctest/doctest/include",
         ]
         # the "0" flavor is usd-minimal, whose OpenUSD has no Python either
         if python_ver == "0":
