@@ -167,7 +167,7 @@ If it does, you will likely want to match the exact OpenUSD binaries. You _might
 
 However, the more likely outcome is that you should re-compile the OpenUSD Exchange SDK from source code, making sure to compile & link against your application's USD distribution.
 
-Once you have a USD distro assembled, build the OpenUSD Exchange SDK against it. The SDK is a single, standard CMake project, so any recent CMake works. Point it at your USD distro via `USDEX_USD_ROOT`. Because some OpenUSD public headers inline TBB symbols, oneTBB must also be discoverable. Put oneTBB on `CMAKE_PREFIX_PATH` (the SDK calls `find_package(TBB)`) or pass `USDEX_TBB_ROOT`. Pass `USDEX_MATERIALX_ROOT` for a separate MaterialX distribution. For Python bindings, select the Python version that matches OpenUSD and make its development installation discoverable. Also provide the pybind11 headers. The following example uses explicit roots for OpenUSD, TBB, MaterialX, and pybind11. It uses `CMAKE_PREFIX_PATH` for Python:
+Once you have a USD distro assembled, build the OpenUSD Exchange SDK against it. The SDK is a single, standard CMake project. Building it needs CMake 3.21 or newer, as does a project that consumes it through `find_package(usdex)`. [WebAssembly](#webassembly) builds need a newer CMake. Point it at your USD distro via `USDEX_USD_ROOT`. Because some OpenUSD public headers inline TBB symbols, oneTBB must also be discoverable. Put oneTBB on `CMAKE_PREFIX_PATH` (the SDK calls `find_package(TBB)`) or pass `USDEX_TBB_ROOT`. Pass `USDEX_MATERIALX_ROOT` for a separate MaterialX distribution. For Python bindings, select the Python version that matches OpenUSD and make its development installation discoverable. Also provide the pybind11 headers. The following example uses explicit roots for OpenUSD, TBB, MaterialX, and pybind11. It uses `CMAKE_PREFIX_PATH` for Python:
 
 ``````{card}
 `````{tab-set}
@@ -309,7 +309,7 @@ We support a range of python versions, but if yours is unsupported, you will nee
 
 The OpenUSD Exchange SDK C++ libraries can be compiled to [WebAssembly](https://webassembly.org) with the [Emscripten](https://emscripten.org) toolchain, against an OpenUSD built for WebAssembly (`build_usd.py --build-target wasm`, OpenUSD 26.03 or newer). WebAssembly is not an officially supported platform, and no WebAssembly packages are published.
 
-Use CMake 3.27 or newer, which OpenUSD 26.11 requires (MaterialX 1.39.5 requires 3.26).
+Use CMake 4.2 or newer, to build the SDK and every project that links it. An executable that links the SDK links each OpenUSD archive whole as well as normally, which CMake only accepts from 4.2.
 
 Build on a Linux or macOS host. Windows hosts are not supported: OpenUSD's exported targets give every executable one `--embed-file` option per plugin resource, about 380 of them, and the resulting link command exceeds the Windows command-line length limit.
 

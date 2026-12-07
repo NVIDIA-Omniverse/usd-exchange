@@ -782,6 +782,11 @@ function(usdex_target_link_usd target)
     if(EMSCRIPTEN)
         get_target_property(_usdex_target_type ${target} TYPE)
         if(_usdex_target_type STREQUAL "EXECUTABLE")
+            # The archives are linked plainly through usdex::usd::<library> too, which CMake only allows alongside
+            # WHOLE_ARCHIVE from 4.2
+            if(CMAKE_VERSION VERSION_LESS "4.2")
+                message(FATAL_ERROR "Linking OpenUSD into the WebAssembly executable ${target} requires CMake 4.2 or newer, not ${CMAKE_VERSION}")
+            endif()
             get_property(_usdex_archives GLOBAL PROPERTY USDEX_USD_WASM_ARCHIVES)
             foreach(_archive IN LISTS _usdex_archives)
                 target_link_libraries(${target} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${_archive}>")

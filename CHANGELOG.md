@@ -146,6 +146,7 @@
   - Their output is UTF-8 too, as it names the generated files, whose paths a redirected stdout on Windows cannot always encode
 - Fixed `usd-minimal` flavors to include `usdHydra` plugin so the `Sdr` shader registry is functional
   - This is not Hydra or UsdImaging, which no flavor ships. The modular `usd` flavors are unchanged.
+- `usdex_target_link_usd()` reports that a WebAssembly executable needs CMake 4.2 or newer
 
 ## Documentation
 
@@ -166,6 +167,7 @@
 - Fixed the OpenUSD API links to `CrateInfo` in Authoring USD Data & `UsdValidationValidatorSuite` in Dev Tools, which broke when OpenUSD renamed the classes
 - Fixed the Visual Studio library directories in the Native Application guide, which omitted the oneTBB library directory
 - Fixed the Getting Started example to follow the SDK's authoring conventions, with valid prim names, an authoring metadata variable, `defineXform`, `defineCube` & `saveStage`
+- Documented the CMake 3.21 minspec for building the SDK & consuming it through `find_package(usdex)` in the Deployment Guide
 - Updated Agent Skills covering OpenUSD 26.11 & Python 3.14, `usdexGenSchema` & binaryless schemas, texture channel selection, animated transforms,
   Python value types for constant primvars, `usd-validation-nvidia` 1.24, and the CMake runtime targets
 
@@ -180,7 +182,7 @@
 
 ### Dev Tools
 
-- CMake 3.21 or newer is required to build from source (previously 3.20)
+- CMake 3.21 or newer is required to build from source & to consume the SDK's CMake package (previously 3.20), and 4.2 or newer to build for WebAssembly
 - Jinja2 3.1.6 or newer is required to generate schemas with `usdexGenSchema`
 - doctest 2.5.0 (previously 2.4.5)
 - packman 8.7.4
