@@ -116,6 +116,13 @@ set(_release "$<CONFIG:Release>")
 set(_debug "$<CONFIG:Debug>")
 set(_x86_64 "$<STREQUAL:${CMAKE_SYSTEM_PROCESSOR},x86_64>")
 set(_werror "$<BOOL:${USDEX_WARNINGS_AS_ERRORS}>")
+# OpenUSD's diagnostics name the source file they come from, so trim the checkout's path from __FILE__, leaving a path relative
+# to the repository rather than the build machine's. MSVC's option takes the native path, with its trailing separator.
+file(TO_NATIVE_PATH "${PROJECT_SOURCE_DIR}/" _usdex_source_prefix)
+target_compile_options(usdex_sdk_build_options INTERFACE
+    "$<${_gnu}:-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=>"
+    "$<${_msvc}:/d1trimfile:${_usdex_source_prefix}>"
+)
 target_compile_options(usdex_sdk_build_options INTERFACE
     # Clang's -Wconversion includes -Wsign-conversion but GCC's does not for C++, so name it for GCC builds too
     "$<${_gnu}:-fdiagnostics-color;-Wall;-Wextra;-Wvla;-Wshadow;-Wundef;-Wconversion;-Wsign-conversion;-fstack-protector-strong>"

@@ -28,6 +28,7 @@
   - Components with another rotation order replace the existing rotate xformOp
   - A `GfTransform` is set using the rotation order of the existing rotate xformOp
 - Corrected `setLocalTransform` documentation with respect to time samples
+- Fixed diagnostics to name their source file relative to the repository (e.g. `source/core/library/StageAlgo.cpp`)
 
 ## Pybind
 
