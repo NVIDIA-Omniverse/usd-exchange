@@ -96,7 +96,7 @@ if usdex.schema_dev.genSchema("schema.usda", "build/mySchema", validate=True) !=
 If you would like to use the [`usdex.test` python module](./python-usdex-test.rst) that comes with the `usd-exchange` wheels, you will need to opt-in to the optional `test` dependencies as well. This pulls an additional wheel for [USD Validation](#asset-validator).
 
 ```{important}
-  Each OpenUSD Exchange SDK release supports many OpenUSD versions and python versions. When using wheels, the python version is automatically determined based on the interpreter. However, the version of OpenUSD is currently locked in the python wheels. If you need to control OpenUSD version use the [install_usdex CLI](./devtools.md#python-test-helpers) instead of the python wheels.
+  Each OpenUSD Exchange SDK release supports many OpenUSD versions and python versions. When using wheels, the python version is automatically determined based on the interpreter. However, the version of OpenUSD is currently locked in the python wheels. If you need to control OpenUSD version use the [install_usdex CLI](./devtools.md#install_usdex) instead of the python wheels.
 ```
 
 ``````{card}
@@ -186,7 +186,7 @@ Assembling the minimal runtime requirements of the SDK can be arduous. The `inst
   Be sure to configure the ``--usd-flavor``, ``--usd-version``, ``--python-version``, and ``--version`` arguments appropriately to download your preferred flavor of OpenUSD Exchange SDK. See ``repo install_usdex -h`` for available options.
 ```
 
-This tool can be invoked from a clone of the [GitHub repository](https://github.com/NVIDIA-Omniverse/usd-exchange) or from a source archive downloaded from an [official release](https://github.com/NVIDIA-Omniverse/usd-exchange/releases).
+This tool can be invoked from a clone of the [GitHub repository](https://github.com/NVIDIA-Omniverse/usd-exchange) or from a source archive downloaded from an [official release](https://github.com/NVIDIA-Omniverse/usd-exchange/releases). On Linux, it downloads its own tools with `curl` or `wget`, so install one of them first if your system lacks both, for example `sudo apt install curl` (Ubuntu/Debian) or `yum install curl` (CentOS/RHEL).
 
 ### Install usdex_core
 

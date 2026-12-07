@@ -27,12 +27,13 @@ To try the Samples you will need to build them from source. The included build s
 ````{tab-item} Linux
 :sync: linux
 
-This project builds with CMake and requires "make" and "g++". The build script fetches a pinned CMake automatically (or uses a system `cmake` if one is present).
+This project builds with CMake and requires "make", "g++", and "curl" or "wget", which the build script uses to download its tools. The build script fetches a pinned CMake automatically (or uses a system `cmake` if one is present).
 
 1. Open a terminal.
 2. To obtain "make" type `sudo apt install make` (Ubuntu/Debian), or `yum install make` (CentOS/RHEL).
 3. For "g++" type `sudo apt install g++` (Ubuntu/Debian), or `yum install gcc-c++` (CentOS/RHEL).
-4. Use the provided build script to assemble the OpenUSD Exchange SDK & OpenUSD runtime (via `install_usdex`) and compile the C++ samples:
+4. If neither "curl" nor "wget" is installed, type `sudo apt install curl` (Ubuntu/Debian), or `yum install curl` (CentOS/RHEL).
+5. Use the provided build script to assemble the OpenUSD Exchange SDK & OpenUSD runtime (via `install_usdex`) and compile the C++ samples:
     ```bash
     ./build.sh
     ```

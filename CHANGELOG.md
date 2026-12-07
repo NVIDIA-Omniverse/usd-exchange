@@ -169,6 +169,8 @@
 - Fixed the Visual Studio library directories in the Native Application guide, which omitted the oneTBB library directory
 - Fixed the Getting Started example to follow the SDK's authoring conventions, with valid prim names, an authoring metadata variable, `defineXform`, `defineCube` & `saveStage`
 - Documented the CMake 3.21 minspec for building the SDK & consuming it through `find_package(usdex)` in the Deployment Guide
+- Documented that `install_usdex` & the Samples' build script need `curl` or `wget` on Linux
+- Fixed the `install_usdex` CLI link in Dev Tools
 - Updated Agent Skills covering OpenUSD 26.11 & Python 3.14, `usdexGenSchema` & binaryless schemas, texture channel selection, animated transforms,
   Python value types for constant primvars, `usd-validation-nvidia` 1.24, and the CMake runtime targets
 
