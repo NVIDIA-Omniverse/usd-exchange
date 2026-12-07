@@ -351,6 +351,11 @@ def __install(
     if monolithic:
         usdLibs = ["usd_ms"]
         usdPluginLibs = []
+        # The usd-minimal flavors' monolithic library compiles in usdHydra's Sdr discovery plugin, which runs whenever anything
+        # queries Sdr and needs its plugin's shaders/shaderDefs.usda. This is only usdHydra's plugInfo.json, shader definitions &
+        # schemas, not Hydra or UsdImaging, which no flavor ships. The modular flavors build that plugin into libusdHydra, which
+        # never loads without its plugInfo.json, so they leave it out.
+        usdPlugins.append("usdHydra")
     else:
         usdLibs = [
             "ar",

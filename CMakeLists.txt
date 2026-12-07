@@ -275,7 +275,7 @@ if(USDEX_BUILD_TESTS)
     # doctest otherwise forward-declares std::ostream & operator<< itself, which mismatches libc++'s ABI-tagged
     # declarations and leaves `operator<<(ostream&, const std::string&)` undefined at link time
     target_compile_definitions(test_usdex_core PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
-    usdex_target_link_usd(test_usdex_core arch gf sdf tf usd usdGeom usdPhysics usdUtils vt)
+    usdex_target_link_usd(test_usdex_core arch gf plug sdf sdr tf usd usdGeom usdPhysics usdUtils vt)
     if(EMSCRIPTEN)
         # run under node (the emsdk's, which emcmake sets as CMAKE_CROSSCOMPILING_EMULATOR). The tests write only to
         # temporary directories, which live in the in-memory filesystem beside the embedded plugin resources.

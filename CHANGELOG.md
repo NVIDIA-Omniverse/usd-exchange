@@ -144,6 +144,8 @@
 - Fixed `usdexGenSchema` & `usdex.schema_dev.genSchema()` failing when the encoding of the locale, e.g. on Windows, cannot encode the docs of a schema
   - The generated files are UTF-8, as the schema files are, whatever the encoding of the locale
   - Their output is UTF-8 too, as it names the generated files, whose paths a redirected stdout on Windows cannot always encode
+- Fixed `usd-minimal` flavors to include `usdHydra` plugin so the `Sdr` shader registry is functional
+  - This is not Hydra or UsdImaging, which no flavor ships. The modular `usd` flavors are unchanged.
 
 ## Documentation
 
