@@ -116,6 +116,13 @@ set(_release "$<CONFIG:Release>")
 set(_debug "$<CONFIG:Debug>")
 set(_x86_64 "$<STREQUAL:${CMAKE_SYSTEM_PROCESSOR},x86_64>")
 set(_werror "$<BOOL:${USDEX_WARNINGS_AS_ERRORS}>")
+# OpenUSD's diagnostics name the source file they come from, so trim the checkout's path from __FILE__, leaving a path relative
+# to the repository rather than the build machine's. MSVC's option takes the native path, with its trailing separator.
+file(TO_NATIVE_PATH "${PROJECT_SOURCE_DIR}/" _usdex_source_prefix)
+target_compile_options(usdex_sdk_build_options INTERFACE
+    "$<${_gnu}:-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=>"
+    "$<${_msvc}:/d1trimfile:${_usdex_source_prefix}>"
+)
 target_compile_options(usdex_sdk_build_options INTERFACE
     # Clang's -Wconversion includes -Wsign-conversion but GCC's does not for C++, so name it for GCC builds too
     "$<${_gnu}:-fdiagnostics-color;-Wall;-Wextra;-Wvla;-Wshadow;-Wundef;-Wconversion;-Wsign-conversion;-fstack-protector-strong>"
@@ -275,7 +282,7 @@ if(USDEX_BUILD_TESTS)
     # doctest otherwise forward-declares std::ostream & operator<< itself, which mismatches libc++'s ABI-tagged
     # declarations and leaves `operator<<(ostream&, const std::string&)` undefined at link time
     target_compile_definitions(test_usdex_core PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
-    usdex_target_link_usd(test_usdex_core arch gf sdf tf usd usdGeom usdPhysics usdUtils vt)
+    usdex_target_link_usd(test_usdex_core arch gf plug sdf sdr tf usd usdGeom usdPhysics usdUtils vt)
     if(EMSCRIPTEN)
         # run under node (the emsdk's, which emcmake sets as CMAKE_CROSSCOMPILING_EMULATOR). The tests write only to
         # temporary directories, which live in the in-memory filesystem beside the embedded plugin resources.
